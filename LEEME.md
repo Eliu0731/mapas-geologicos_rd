@@ -8,7 +8,7 @@ Convierte los planos geológicos provinciales del Servicio Geológico Nacional (
 ## Uso rápido (Colab)
 1. Abre `mapa_geologia_colab.ipynb` en Google Colab.
 2. Ejecuta las celdas en orden y sube `mapa_geologia_panel.zip` cuando se pida.
-3. Cambia `PROVINCIA` (una) o ejecuta la sección «Todas las provincias» (≈ 6 min a 200 dpi).
+3. En el panel, elige la provincia en la lista desplegable y pulsa **Generar mapa**; se hace de una en una (puedes repetir cambiando la provincia).
 
 ## Uso en Python
 ```python
