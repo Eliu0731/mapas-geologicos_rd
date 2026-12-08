@@ -1,0 +1,139 @@
+"""Paneles interactivos (ipywidgets) para Colab: elegir provincia y generar su mapa geológico una a una, y editar los créditos.
+
+    import panel_geologia as pg
+    pg.mostrar()            # muestra el panel de créditos y el panel de generación
+"""
+import os, time, traceback
+from mapa_geologia import (provincias, generar_plano, generar_geologia, instalar_blender, armar_creditos, CREDITOS_BASE, _slug)
+
+CALIDAD_PLANO = {"borrador (110 dpi)": 110, "buena (200 dpi)": 200, "impresión (300 dpi)": 300}
+CALIDAD_3D = {"borrador (1200 px, 8 muestras)": (1200, 8), "buena (2000 px, 16 muestras)": (2000, 16), "alta (3000 px, 32 muestras)": (3000, 32)}
+CAMPOS = [  # (clave, etiqueta, ayuda)
+    ("elaboracion", "Elaboración", "Quién hizo el mapa. Ej.: Elaboración: @Tu Nombre"),
+    ("inspirado", "Diseño inspirado en", "Opcional. Ej.: Milos Popovic (milospopovic.net)"),
+    ("datos_plano", "Datos (mapa plano)", "Fuente de la geología"),
+    ("datos_3d", "Datos (mapa 3D)", "Geología + relieve"),
+    ("limites", "Límites", "Fuente de los límites provinciales"),
+    ("render", "Render (3D)", "Programa de render; déjalo vacío para omitirlo"),
+    ("nota_plano", "Nota (mapa plano)", "Texto final del pie; vacío = sin nota"),
+    ("nota_3d", "Nota (mapa 3D)", "Texto final del pie; vacío = sin nota"),
+]
+
+
+def generar_una(provincia, tipo, calidad, creditos, titulo=None, subtitulo=None, subtitulo2=None, progreso=None, blender=None, gpu=False, carpeta="salidas_geologia", carpeta_datos="datos_sgn"):
+    """Genera UN mapa y devuelve la lista de archivos creados. `creditos` = dict con las claves de CREDITOS_BASE."""
+    P = progreso or (lambda f, t="": None)
+    os.makedirs(carpeta, exist_ok=True); c = dict(CREDITOS_BASE); c.update(creditos or {})
+    kw = lambda t: dict(elaboracion=c["elaboracion"], inspirado=c["inspirado"], limites=c["limites"], render=c["render"], personalizado=c["personalizado"],
+                        datos=c["datos_plano" if t == "plano" else "datos_3d"], nota=c["nota_plano" if t == "plano" else "nota_3d"])
+    if tipo == "plano":
+        P(0.1, "Leyendo el plano del SGN y dibujando…")
+        sal = os.path.join(carpeta, f"mapa_{_slug(provincia)}_geologia.png")
+        generar_plano(provincia, salida=sal, carpeta_datos=carpeta_datos, dpi=CALIDAD_PLANO[calidad], autor=c["elaboracion"], pie=armar_creditos("plano", **kw("plano")),
+                      titulo=titulo or None, subtitulo=subtitulo, subtitulo2=subtitulo2)
+        P(1.0, "Listo"); return [sal, sal.replace(".png", ".gpkg")]
+    ancho, muestras = CALIDAD_3D[calidad]
+    sal = os.path.join(carpeta, f"mapa_{_slug(provincia)}_geologia_blender.jpg")
+    generar_geologia(provincia, salida=sal, carpeta_datos=carpeta_datos, autor=c["elaboracion"], ancho=ancho, muestras=muestras, gpu=gpu, blender=blender,
+                     trabajo="trabajo", pie=armar_creditos("3d", **kw("3d")), titulo=titulo or None, subtitulo=subtitulo, subtitulo2=subtitulo2, progreso=progreso)
+    return [sal]
+
+
+def mostrar(carpeta="salidas_geologia"):
+    import ipywidgets as W
+    from IPython.display import display, Image as IPImage, HTML, clear_output
+    estado = dict(blender=None, gpu=None)
+    ancho = W.Layout(width="620px"); est = {"description_width": "170px"}
+
+    # ---------------- panel de créditos ----------------
+    cw = {k: W.Text(value=CREDITOS_BASE[k], description=lab, placeholder=ayuda, layout=ancho, style=est) for k, lab, ayuda in CAMPOS}
+    cw["personalizado"] = W.Textarea(value="", description="Pie completo (reemplaza todo)", placeholder="Si escribes aquí, se usa tal cual en lugar de los campos de arriba.",
+                                     layout=W.Layout(width="620px", height="70px"), style=est)
+    vista = W.HTML()
+
+    def valores(): return {k: w.value for k, w in cw.items()}
+
+    def actualizar(_=None):
+        v = valores()
+        def arma(t):
+            return armar_creditos(t, elaboracion=v["elaboracion"], inspirado=v["inspirado"], limites=v["limites"], render=v["render"], personalizado=v["personalizado"],
+                                  datos=v["datos_plano" if t == "plano" else "datos_3d"], nota=v["nota_plano" if t == "plano" else "nota_3d"])
+        esc = lambda s: s.replace("&", "&amp;").replace("<", "&lt;")
+        vista.value = (f"<div style='font:12px sans-serif;color:#333;border:1px solid #ccc;padding:6px;margin-top:4px;max-width:620px'>"
+                       f"<b>Vista previa · plano:</b> {esc(arma('plano'))}<br><b>Vista previa · 3D:</b> {esc(arma('3d'))}</div>")
+    for w in cw.values(): w.observe(actualizar, names="value")
+    b_reset = W.Button(description="Restablecer créditos", icon="undo", layout=W.Layout(width="200px"))
+
+    def reset(_):
+        for k, w in cw.items(): w.value = CREDITOS_BASE[k]
+    b_reset.on_click(reset); actualizar()
+    panel_cred = W.VBox([W.HTML("<h3>Créditos</h3><div style='font:12px sans-serif;color:#555'>Edita los textos; se aplican al siguiente mapa que generes.</div>")]
+                        + [cw[k] for k, _, _ in CAMPOS] + [cw["personalizado"], vista, b_reset])
+
+    # ---------------- panel de generación ----------------
+    dd_prov = W.Dropdown(options=provincias(), description="Provincia", layout=W.Layout(width="420px"), style={"description_width": "110px"})
+    tb_tipo = W.ToggleButtons(options=[("Mapa plano (rápido) + GeoPackage", "plano"), ("Mapa 3D (Blender)", "3d")], description="Tipo", style={"description_width": "110px", "button_width": "230px"})
+    dd_cal = W.Dropdown(options=list(CALIDAD_PLANO), value="buena (200 dpi)", description="Calidad", layout=W.Layout(width="420px"), style={"description_width": "110px"})
+    t_tit = W.Text(value="", description="Título", placeholder="vacío = nombre de la provincia", layout=W.Layout(width="520px"), style={"description_width": "110px"})
+    t_sub = W.Text(value="Mapa geológico", description="Subtítulo", placeholder="vacío = sin subtítulo", layout=W.Layout(width="520px"), style={"description_width": "110px"})
+    t_sub2 = W.Text(value="", description="Subtítulo 2", placeholder="vacío = el predeterminado (escala / unidades)", layout=W.Layout(width="520px"), style={"description_width": "110px"})
+    cb_sub2 = W.Checkbox(value=False, description="Sin subtítulo 2", indent=False)
+    cb_gpu = W.Checkbox(value=True, description="Usar GPU si hay (solo 3D)", indent=False)
+    cb_desc = W.Checkbox(value=True, description="Descargar al terminar", indent=False)
+    b_gen = W.Button(description="Generar mapa", button_style="primary", icon="map", layout=W.Layout(width="200px"))
+    barra = W.FloatProgress(value=0, min=0, max=1, description="Progreso", bar_style="info", layout=W.Layout(width="520px"), style={"description_width": "110px"})
+    etq = W.HTML("<span style='font:12px sans-serif;color:#555'>En espera</span>")
+    def prog(f, t=""):
+        barra.value = max(0.0, min(1.0, f)); etq.value = f"<span style='font:12px sans-serif;color:#333'><b>{int(barra.value * 100)} %</b> · {t}</span>"
+    out = W.Output()
+    hist = W.Dropdown(options=[], description="Ya generados", layout=W.Layout(width="520px"), style={"description_width": "110px"})
+    b_redesc = W.Button(description="Descargar", icon="download", layout=W.Layout(width="130px"))
+
+    def cambia_tipo(_):
+        if tb_tipo.value == "plano": dd_cal.options = list(CALIDAD_PLANO); dd_cal.value = "buena (200 dpi)"
+        else: dd_cal.options = list(CALIDAD_3D); dd_cal.value = "borrador (1200 px, 8 muestras)"
+    tb_tipo.observe(cambia_tipo, names="value")
+
+    def descargar(arch):
+        try:
+            from google.colab import files
+            for a in arch:
+                if os.path.exists(a): files.download(a)
+        except ImportError: print("(fuera de Colab: los archivos quedan en", os.path.abspath(carpeta), ")")
+
+    def refrescar_hist():
+        arch = sorted(f for f in os.listdir(carpeta) if f.endswith((".png", ".jpg"))) if os.path.isdir(carpeta) else []
+        hist.options = arch
+
+    def generar(_):
+        b_gen.disabled = True; barra.bar_style = "info"; prog(0.0, "Iniciando…")
+        with out:
+            clear_output(); prov, tipo, cal = dd_prov.value, tb_tipo.value, dd_cal.value; t0 = time.time()
+            try:
+                if tipo == "3d" and estado["blender"] is None:
+                    print("Instalando Blender (una sola vez por sesión, ≈1 min)…"); estado["blender"] = instalar_blender()
+                    import subprocess; estado["gpu"] = subprocess.run("nvidia-smi -L", shell=True, capture_output=True, text=True).returncode == 0
+                print(f"Generando {prov} ({'3D' if tipo == '3d' else 'plano'}, {cal})…")
+                arch = generar_una(prov, tipo, cal, valores(), progreso=prog, titulo=t_tit.value.strip() or None, subtitulo=t_sub.value, subtitulo2=("" if cb_sub2.value else (t_sub2.value or None)), blender=estado["blender"], gpu=bool(cb_gpu.value and estado["gpu"]), carpeta=carpeta)
+                from PIL import Image
+                im = Image.open(arch[0]); im.thumbnail((1200, 1500)); vp = os.path.join(carpeta, "_vista.jpg"); im.convert("RGB").save(vp, quality=90); display(IPImage(vp))
+                print(f"Listo en {(time.time() - t0) / 60:.1f} min: {', '.join(os.path.basename(a) for a in arch)}")
+                refrescar_hist(); barra.bar_style = "success"; prog(1.0, f"Listo en {(time.time() - t0) / 60:.1f} min")
+                if cb_desc.value: descargar(arch)
+            except BaseException as e:
+                if isinstance(e, KeyboardInterrupt): raise
+                barra.bar_style = "danger"; etq.value = "<span style='font:12px sans-serif;color:#b00'>Falló (ver detalle abajo)</span>"
+                print("Falló:", repr(e)[:300]); traceback.print_exc()
+        b_gen.disabled = False
+    b_gen.on_click(generar)
+
+    def redescargar(_):
+        with out:
+            if hist.value:
+                base = os.path.join(carpeta, hist.value); arch = [base] + ([base.replace(".png", ".gpkg")] if base.endswith(".png") else [])
+                descargar(arch)
+    b_redesc.on_click(redescargar); refrescar_hist()
+    panel_gen = W.VBox([W.HTML("<h3>Generar un mapa</h3><div style='font:12px sans-serif;color:#555'>Elige provincia, tipo y calidad y pulsa <b>Generar mapa</b>. Puedes cambiar de provincia y repetir tantas veces como quieras.</div>"),
+                        dd_prov, tb_tipo, dd_cal, t_tit, t_sub, W.HBox([t_sub2, cb_sub2]), W.HBox([cb_gpu, cb_desc]), b_gen, barra, etq, out, W.HBox([hist, b_redesc])])
+    tabs = W.Tab(children=[panel_gen, panel_cred]); tabs.set_title(0, "Generar"); tabs.set_title(1, "Créditos")
+    display(tabs); return dict(titulo=t_tit, subtitulo=t_sub, subtitulo2=t_sub2, provincia=dd_prov, tipo=tb_tipo, calidad=dd_cal, creditos=cw, generar=generar, panel=tabs)

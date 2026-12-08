@@ -1,0 +1,46 @@
+# Mapas geológicos de las 32 provincias de RD (SGN)
+
+Convierte los planos geológicos provinciales del Servicio Geológico Nacional (PDF vectoriales, 1:100 000, recortados del mapa 1:250 000) en:
+- **Mapa plano** (PNG) con leyenda (código · descripción) y porcentaje de área por unidad.
+- **GeoPackage** (EPSG:32619) con `codigo`, `descripcion`, `otros_codigos`, `color`, `km2`, `pct`.
+- **Mapa 3D** opcional (relieve Copernicus GLO-30 renderizado con Blender/Cycles, coloreado con las unidades).
+
+## Uso rápido (Colab)
+1. Abre `mapa_geologia_colab.ipynb` en Google Colab.
+2. Ejecuta las celdas en orden y sube `mapa_geologia_panel.zip` cuando se pida.
+3. Cambia `PROVINCIA` (una) o ejecuta la sección «Todas las provincias» (≈ 6 min a 200 dpi).
+
+## Uso en Python
+```python
+from mapa_geologia import generar_plano, generar_geologia, generar_todas, provincias
+generar_plano("La Vega", dpi=200)                       # PNG + GPKG
+generar_todas("salidas_geologia", estilo="plano")       # las 32; se puede relanzar
+blender = instalar_blender()
+generar_geologia("Peravia", ancho=2000, muestras=16, blender=blender)   # 3D
+```
+
+## Archivos
+- `sgn_geologia.py` – descarga y lectura del PDF (georreferencia, leyenda, polígonos).
+- `mapa_geologia.py` – mapa plano, GeoPackage, 3D, lote y línea de comandos.
+- `mapa_blender.py`, `render_bl.py`, `mapa_cobertura.py` – render 3D y utilidades.
+- `provincias.gpkg` – límites oficiales IGN; `fuentes/` – Fira Sans (OFL).
+
+## Cómo funciona
+Los PDF se descargan de `sgn.gob.do/images/docs/repo/mg100_prov/MG_100_<Provincia>.pdf`. La cuadrícula UTM impresa (NAD27 / 19N) se convierte a EPSG:32619; cada color de relleno es una unidad, y se nombra con la leyenda del propio plano y los códigos impresos sobre el mapa. El Distrito Nacional (1:50 000, tramas de imagen) se lee por píxeles.
+
+## Límites
+- Los contactos son los de la escala 1:250 000; no sirven para trabajo de detalle.
+- Un color puede agrupar varias unidades afines (se muestra la dominante y las afines).
+- Las tramas del plano original no se reproducen; solo el color.
+- Algunas descripciones largas de la leyenda salen recortadas.
+- Cobertura frente al límite IGN: 86–100 % según la provincia (el resto son costas, lagos y recuadros).
+- Distrito Nacional: contornos más toscos.
+- Contrasta siempre con el plano original antes de citar una unidad.
+
+## Panel interactivo (nuevo)
+`panel_geologia.py` → `pg.mostrar()` muestra dos pestañas:
+- **Generar**: lista de las 32 provincias, tipo (plano + GeoPackage / 3D Blender), calidad, botón *Generar mapa* (una provincia por vez), vista previa y descarga; menú "Ya generados" para volver a descargar.
+- **Créditos**: Elaboración, Diseño inspirado en, Datos (plano/3D), Límites, Render, Notas y "Pie completo" (reemplaza todo). Vista previa del texto en vivo; *Restablecer créditos* vuelve a lo original.
+Programáticamente: `pg.generar_una(provincia, "plano"|"3d", calidad, dict_creditos)`.
+- En la pestaña **Generar** también puedes cambiar el **Título** (vacío = nombre de la provincia), el **Subtítulo** y el **Subtítulo 2** (vacío = el predeterminado; casilla "Sin subtítulo 2" para quitarlo). Programáticamente: `generar_una(..., titulo=, subtitulo=, subtitulo2=)`.
+- **Barra de progreso** en la pestaña Generar: en 3D muestra la muestra de Cycles (p. ej. 9/24) y el tiempo restante estimado; en plano, las etapas. Programáticamente: `generar_una(..., progreso=lambda fraccion, texto: ...)`.
