@@ -137,9 +137,12 @@ def exportar(clases, huella, salida):
 
 
 def generar_capacidad(provincia, salida=None, carpeta_datos="datos_sgn", dpi=200, autor="Elaborado por Claude", fondo="#ffffff", pie=None, titulo=None, subtitulo=None, subtitulo2=None,
-                      pueblos=0, picos=0, montanas=0, rios=False, construida=False, grafico=True, exportar_datos=True, ruta_capacidad=None):
+                      pueblos=0, picos=0, montanas=0, rios=False, construida=False, grafico=True, exportar_datos=True, ruta_capacidad=None,
+                      relieve=False, transparencia=None, exageracion=2.0, dem=None):
     """Mapa de capacidad productiva de la provincia (PNG) con leyenda por clase y, si grafico=True, el gráfico de huella edificada por clase.
     Capas opcionales como en generar_plano: pueblos=n, picos=n, montanas=n, rios=True, construida=True (mancha de edificios sobre el mapa).
+    relieve=True pone un relieve sombreado (Copernicus GLO-30, o `dem="ruta*.tif"`) bajo la capa de capacidad; exageracion = exageración vertical.
+    transparencia = % de transparencia de la capa de capacidad (0 = opaca, 90 = casi invisible); por defecto 0, o 40 si relieve=True (para que el relieve se vea).
     Devuelve la ruta del PNG (y, con exportar_datos, deja al lado un .gpkg y un _huella_por_clase.csv)."""
     import matplotlib; matplotlib.use("Agg")
     import matplotlib.pyplot as plt
@@ -177,7 +180,14 @@ def generar_capacidad(provincia, salida=None, carpeta_datos="datos_sgn", dpi=200
                 v = list(r.coords); verts += v; codes += [Path.MOVETO] + [Path.LINETO] * (len(v) - 2) + [Path.CLOSEPOLY]
             a.add_patch(PathPatch(Path(verts, codes), **kw))
     parches(geom.buffer(0), facecolor="#e3e3e3", edgecolor="none", zorder=1)
-    for c in clases: parches(c["geom"], facecolor=c["color"], edgecolor=(1, 1, 1, 0.35), lw=0.25, zorder=2)
+    if relieve:
+        rl = cg.relieve(geom, carpeta_datos, slug, dem=dem, exageracion=exageracion)
+        if rl is not None:
+            im, rx0, ry1, rcs = rl
+            a.imshow(im, extent=(rx0, rx0 + im.shape[1] * rcs, ry1 - im.shape[0] * rcs, ry1), origin="upper", zorder=1.5, interpolation="bilinear")
+        else: relieve = False
+    alfa = 1.0 - min(max(float(transparencia if transparencia is not None else (40 if relieve else 0)), 0.0), 95.0) / 100.0
+    for c in clases: parches(c["geom"], facecolor=c["color"], edgecolor=(1, 1, 1, 0.35 * alfa), lw=0.25, zorder=2, alpha=alfa)
     cg.dibujar_base(a, geom, carpeta_datos, slug, construida_on=construida, rios_on=rios)
     parches(geom.buffer(0), facecolor="none", edgecolor="#222", lw=1.0, zorder=5)
     cg.dibujar_rotulos(a, geom, carpeta_datos, w, pueblos, picos, montanas)
@@ -198,14 +208,14 @@ def generar_capacidad(provincia, salida=None, carpeta_datos="datos_sgn", dpi=200
     L_ax.text(leg_x, yy, "Capacidad productiva del suelo", fontsize=12, fontweight="bold", color="#111", va="bottom")
     L_ax.text(leg_x + leg_w, yy, "% del área", fontsize=9, color="#555", va="bottom", ha="right"); yy += 0.12
     for (col, rot, desc, pc), ls, ah in zip(leyenda, lin, alto_l):
-        L_ax.add_patch(Rectangle((leg_x, yy + 0.02), 0.34, 0.22, facecolor=col, edgecolor="#777", lw=0.5))
+        L_ax.add_patch(Rectangle((leg_x, yy + 0.02), 0.34, 0.22, facecolor="white", edgecolor="none")); L_ax.add_patch(Rectangle((leg_x, yy + 0.02), 0.34, 0.22, facecolor=col, edgecolor="#777", lw=0.5, alpha=alfa))
         L_ax.text(leg_x + 0.46, yy + 0.02, rot, fontsize=8.8, fontweight="bold", va="top", color="#1a1a1a")
         L_ax.text(leg_x + leg_w, yy + 0.02, f"{_num(pc, 1)} %", fontsize=8.8, va="top", ha="right", color="#555")
         L_ax.text(leg_x + 0.46, yy + 0.19, "\n".join(ls), fontsize=7.4, va="top", color="#555", linespacing=1.2)
         yy += ah + sep
     if grafico and gr: _grafico(fig, gr, clases, huella, ha_prov, f"Edificios: {huella['fuente']}; cada edificio se asigna por su centroide." if huella else "")
     pie_txt = pie if pie is not None else f"{autor} | Datos: {FUENTE_CAP}; edificios: Overture Maps/OpenStreetMap; límites provinciales del IGN."
-    extra_f = [s_ for cond, s_ in ((pueblos or picos or montanas, "poblados/cimas: GeoNames"), (rios, "ríos: OpenStreetMap")) if cond]
+    extra_f = [s_ for cond, s_ in ((pueblos or picos or montanas, "poblados/cimas: GeoNames"), (rios, "ríos: OpenStreetMap"), (relieve, "relieve: " + ("DEM propio" if dem else "Copernicus GLO-30"))) if cond]
     if extra_f: pie_txt += " Además: " + ", ".join(extra_f) + "."
     pie_lin = textwrap.wrap(pie_txt, 170) or [""]
     for k_, l_ in enumerate(pie_lin[:3]):
@@ -221,7 +231,10 @@ if __name__ == "__main__":
     ap.add_argument("provincia"); ap.add_argument("--salida"); ap.add_argument("--dpi", type=int, default=200)
     ap.add_argument("--pueblos", type=int, default=0, help="n.º de poblados"); ap.add_argument("--picos", type=int, default=0); ap.add_argument("--montanas", type=int, default=0)
     ap.add_argument("--rios", action="store_true"); ap.add_argument("--construida", action="store_true", help="dibuja la mancha de edificios sobre el mapa")
+    ap.add_argument("--relieve", action="store_true", help="relieve sombreado (DEM) bajo la capa"); ap.add_argument("--transparencia", type=float, help="%% de transparencia de la capa (0-90)")
+    ap.add_argument("--exageracion", type=float, default=2.0); ap.add_argument("--dem", help="GeoTIFF propio (varios con «;»)")
     ap.add_argument("--sin-grafico", action="store_true"); ap.add_argument("--datos", default="datos_sgn"); ap.add_argument("--capacidad", help="ruta de capacidad_productiva.gpkg")
     a_ = ap.parse_args()
     generar_capacidad(a_.provincia, salida=a_.salida, carpeta_datos=a_.datos, dpi=a_.dpi, pueblos=a_.pueblos, picos=a_.picos, montanas=a_.montanas, rios=a_.rios,
-                      construida=a_.construida, grafico=not a_.sin_grafico, ruta_capacidad=a_.capacidad)
+                      construida=a_.construida, grafico=not a_.sin_grafico, ruta_capacidad=a_.capacidad,
+                      relieve=a_.relieve, transparencia=a_.transparencia, exageracion=a_.exageracion, dem=a_.dem)

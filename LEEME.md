@@ -65,12 +65,13 @@ Tercer tipo de mapa del panel («Capacidad productiva + huella») y módulo `map
 - **Leyenda** con la descripción corta de cada clase y su % del área de la provincia.
 - **Gráfico «Huella edificada sobre cada clase de suelo»**: por clase, una barra gris (% del área de la provincia) frente a una barra de color (% de la huella edificada), con hectáreas de huella, n.º de edificios y % de la clase que está edificado. Cada edificio (Overture Maps; respaldo OpenStreetMap) cuenta en la clase donde cae su centroide.
 - **Capas activables**: pueblos, picos, montañas, ríos y huella construida (mancha de edificios sobre el mapa); las mismas casillas del mapa geológico plano. El gráfico de huella se calcula siempre.
+- **Relieve y transparencia**: casilla «Relieve (DEM Copernicus GLO-30) bajo la capa», control de **transparencia de la capa** (0–90 %; al activar el relieve sube sola a 40 %) y exageración vertical (1–6). El DEM se baja por mosaicos de 1° (≈30 MB c/u) a `datos_sgn/copernicus/` una sola vez; con `dem="ruta*.tif"` puedes usar tu propio DEM.
 - Salidas: PNG + GeoPackage (una fila por clase con área, huella y edificios) + CSV `_huella_por_clase.csv`.
 
 Las descripciones de clase son el resumen estándar de las clases agrológicas; el archivo solo trae el código de clase. Los créditos del pie de este tipo de mapa se arman con los campos del panel de créditos (Elaboración, Límites, Pie completo); la fuente de datos y la nota se ponen solas.
 
-Línea de comandos: `python mapa_capacidad.py "La Vega" --pueblos 6 --picos 4 --montanas 3 --rios --construida` (`--sin-grafico`, `--dpi`, `--capacidad ruta.gpkg`).
-En Python: `import mapa_capacidad as mcap; mcap.generar_capacidad("La Vega", pueblos=6, rios=True)`.
+Línea de comandos: `python mapa_capacidad.py "La Vega" --pueblos 6 --picos 4 --montanas 3 --rios --construida` (`--sin-grafico`, `--dpi`, `--capacidad ruta.gpkg`, `--relieve --transparencia 40 --exageracion 2.5 --dem ruta.tif`).
+En Python: `import mapa_capacidad as mcap; mcap.generar_capacidad("La Vega", pueblos=6, rios=True, relieve=True, transparencia=40)`.
 
 ## Fondo del mapa 3D (nuevo)
 El mapa 3D (Blender) ya no es solo fondo blanco. En el panel, el selector **"Fondo (solo 3D)"** (pestaña Generar, solo visible con tipo "Mapa 3D") ofrece: `blanco`, `crema`, `gris claro`, `azul grisáceo`, `pizarra`, `negro`. El texto y los bordes de la leyenda se ajustan solos (claros sobre fondo oscuro, oscuros sobre fondo claro), y una unidad con color muy parecido al fondo recibe un borde de contraste automático.

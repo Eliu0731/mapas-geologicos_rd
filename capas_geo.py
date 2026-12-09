@@ -255,3 +255,58 @@ def dibujar_rotulos(a, geom, carpeta_datos, ancho_mapa, n_pueblos=0, n_picos=0, 
         for nom, alt, x, y in cimas(geom, carpeta_datos, n_picos):
             a.plot(x, y, "^", ms=6.5, mfc="#222", mec="white", mew=0.7, zorder=z)
             a.text(x + 0.010 * w, y, f"{nom}\n{alt} m" if alt else nom, fontsize=7.2, color="#111", va="center", zorder=z, path_effects=halo, linespacing=1.15)
+
+
+# ------------------------------------------------------------------ relieve sombreado (DEM) para poner debajo de un mapa
+def relieve(geom, carpeta_datos, etiqueta, dem=None, exageracion=2.0, ancho=2400, azimut=315.0, altura=40.0):
+    """Relieve sombreado (gris) del recuadro de `geom` (EPSG:32619), recortado a la provincia. Devuelve (rgba float32 (alto, ancho, 4), x0, y1, cs) o None.
+    DEM: Copernicus GLO-30 (se baja por mosaicos de 1°, ~30 MB c/u, y se cachea en `carpeta_datos/copernicus`) o, con `dem="ruta*.tif"`
+    (varios separados por «;»), tus propios GeoTIFF. exageracion = exageración vertical (1 = real; 2–3 se ve mejor en provincias llanas)."""
+    try:
+        import glob
+        import rasterio
+        from rasterio.features import rasterize
+        from rasterio.transform import from_origin
+        from rasterio.warp import reproject, Resampling
+        x0, y0, x1, y1 = geom.bounds; cs = max(30.0, (x1 - x0) / ancho); m = 2 * cs
+        x0 -= m; y0 -= m; x1 += m; y1 += m
+        Wp = int(math.ceil((x1 - x0) / cs)); Hp = int(math.ceil((y1 - y0) / cs)); tr = from_origin(x0, y0 + Hp * cs, cs, cs); ytop = y0 + Hp * cs
+        archivos = []
+        if dem:
+            for pat in dem.split(";"): archivos += glob.glob(pat.strip())
+        else:
+            T = Transformer.from_crs(UTM, 4326, always_xy=True); (lo0, lo1), (la0, la1) = T.transform([x0, x1], [y0, y0 + Hp * cs])
+            carp = os.path.join(carpeta_datos, "copernicus"); os.makedirs(carp, exist_ok=True)
+            for la in range(math.floor(min(la0, la1)), math.floor(max(la0, la1)) + 1):
+                for lo in range(math.floor(min(lo0, lo1)), math.floor(max(lo0, lo1)) + 1):
+                    n = f"Copernicus_DSM_COG_10_{'N' if la >= 0 else 'S'}{abs(la):02d}_00_{'E' if lo >= 0 else 'W'}{abs(lo):03d}_00_DEM"; f = os.path.join(carp, n + ".tif")
+                    if not os.path.exists(f):
+                        print(f"  relieve: bajando {n} (≈30 MB, una sola vez)…"); r = None
+                        for intento in range(4):
+                            try:
+                                r = httpx.get(f"https://copernicus-dem-30m.s3.amazonaws.com/{n}/{n}.tif", timeout=300, follow_redirects=True)
+                                if r.status_code in (200, 404): break
+                            except Exception: pass
+                            import time; time.sleep(2 + 2 * intento)
+                        if r is None or r.status_code != 200: print(f"    (sin mosaico {n}: esa zona saldrá sin relieve)"); continue
+                        open(f, "wb").write(r.content)
+                    archivos.append(f)
+        if not archivos: print("  (relieve: no hay DEM para esta zona)"); return None
+        z = np.full((Hp, Wp), np.nan, np.float32)
+        for f in archivos:
+            with rasterio.open(f) as s:
+                tmp = np.full((Hp, Wp), np.nan, np.float32)
+                reproject(rasterio.band(s, 1), tmp, dst_transform=tr, dst_crs=f"EPSG:{UTM}", resampling=Resampling.bilinear, dst_nodata=np.nan)
+                mk = np.isnan(z) & ~np.isnan(tmp); z[mk] = tmp[mk]
+        z = np.nan_to_num(z, nan=0.0) * float(exageracion)
+        gy, gx = np.gradient(z, cs); gn = -gy                                           # filas hacia abajo -> derivada hacia el norte
+        az, al = math.radians(azimut), math.radians(altura)
+        nz = 1.0 / np.sqrt(gx ** 2 + gn ** 2 + 1.0)
+        hs = (-gx * math.cos(al) * math.sin(az) - gn * math.cos(al) * math.cos(az) + math.sin(al)) * nz
+        gris = np.clip(hs / math.sin(al), 0, 1.25) / 1.25                              # terreno llano ≈ 0,8
+        dentro = rasterize([(geom, 1)], out_shape=(Hp, Wp), transform=tr, dtype=np.uint8, all_touched=True).astype(bool)
+        rgba = np.zeros((Hp, Wp, 4), np.float32); rgba[..., :3] = gris[..., None]; rgba[..., 3] = dentro
+        print(f"  relieve: {len(archivos)} mosaico(s) DEM, {cs:.0f} m/px")
+        return rgba, x0, ytop, cs
+    except Exception as e:
+        print("  (relieve no disponible:", repr(e)[:140], ")"); return None
