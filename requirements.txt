@@ -9,5 +9,6 @@ geopandas
 matplotlib
 httpx
 pymupdf
+duckdb
 # Blender (solo para el estilo 3D): en Colab se usa instalar_blender(); en PC: pip install bpy o instala Blender y usa --blender ruta
 ipywidgets

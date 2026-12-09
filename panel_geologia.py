@@ -20,8 +20,10 @@ CAMPOS = [  # (clave, etiqueta, ayuda)
 ]
 
 
-def generar_una(provincia, tipo, calidad, creditos, titulo=None, subtitulo=None, subtitulo2=None, progreso=None, blender=None, gpu=False, carpeta="salidas_geologia", carpeta_datos="datos_sgn"):
-    """Genera UN mapa y devuelve la lista de archivos creados. `creditos` = dict con las claves de CREDITOS_BASE."""
+def generar_una(provincia, tipo, calidad, creditos, titulo=None, subtitulo=None, subtitulo2=None, progreso=None, blender=None, gpu=False, carpeta="salidas_geologia", carpeta_datos="datos_sgn",
+                pueblos=0, picos=0, montanas=0, rios=False, construida=False):
+    """Genera UN mapa y devuelve la lista de archivos creados. `creditos` = dict con las claves de CREDITOS_BASE.
+    pueblos/picos/montanas/rios/construida: capas opcionales, solo para el mapa plano (el 3D no las admite todavía)."""
     P = progreso or (lambda f, t="": None)
     os.makedirs(carpeta, exist_ok=True); c = dict(CREDITOS_BASE); c.update(creditos or {})
     kw = lambda t: dict(elaboracion=c["elaboracion"], inspirado=c["inspirado"], limites=c["limites"], render=c["render"], personalizado=c["personalizado"],
@@ -30,7 +32,7 @@ def generar_una(provincia, tipo, calidad, creditos, titulo=None, subtitulo=None,
         P(0.1, "Leyendo el plano del SGN y dibujando…")
         sal = os.path.join(carpeta, f"mapa_{_slug(provincia)}_geologia.png")
         generar_plano(provincia, salida=sal, carpeta_datos=carpeta_datos, dpi=CALIDAD_PLANO[calidad], autor=c["elaboracion"], pie=armar_creditos("plano", **kw("plano")),
-                      titulo=titulo or None, subtitulo=subtitulo, subtitulo2=subtitulo2)
+                      titulo=titulo or None, subtitulo=subtitulo, subtitulo2=subtitulo2, pueblos=pueblos, picos=picos, montanas=montanas, rios=rios, construida=construida)
         P(1.0, "Listo"); return [sal, sal.replace(".png", ".gpkg")]
     ancho, muestras = CALIDAD_3D[calidad]
     sal = os.path.join(carpeta, f"mapa_{_slug(provincia)}_geologia_blender.jpg")
@@ -80,6 +82,12 @@ def mostrar(carpeta="salidas_geologia"):
     cb_sub2 = W.Checkbox(value=False, description="Sin subtítulo 2", indent=False)
     cb_gpu = W.Checkbox(value=True, description="Usar GPU si hay (solo 3D)", indent=False)
     cb_desc = W.Checkbox(value=True, description="Descargar al terminar", indent=False)
+    cb_pueblos = W.Checkbox(value=False, description="Pueblos", indent=False)
+    cb_picos = W.Checkbox(value=False, description="Picos", indent=False)
+    cb_montanas = W.Checkbox(value=False, description="Montañas", indent=False)
+    cb_rios = W.Checkbox(value=False, description="Ríos", indent=False)
+    cb_construida = W.Checkbox(value=False, description="Huella construida", indent=False)
+    capas_lbl = W.HTML("<span style='font:12px sans-serif;color:#555'>Capas opcionales (solo mapa plano; GeoNames / OpenStreetMap / Overture Maps):</span>")
     b_gen = W.Button(description="Generar mapa", button_style="primary", icon="map", layout=W.Layout(width="200px"))
     barra = W.FloatProgress(value=0, min=0, max=1, description="Progreso", bar_style="info", layout=W.Layout(width="520px"), style={"description_width": "110px"})
     etq = W.HTML("<span style='font:12px sans-serif;color:#555'>En espera</span>")
@@ -114,7 +122,8 @@ def mostrar(carpeta="salidas_geologia"):
                     print("Instalando Blender (una sola vez por sesión, ≈1 min)…"); estado["blender"] = instalar_blender()
                     import subprocess; estado["gpu"] = subprocess.run("nvidia-smi -L", shell=True, capture_output=True, text=True).returncode == 0
                 print(f"Generando {prov} ({'3D' if tipo == '3d' else 'plano'}, {cal})…")
-                arch = generar_una(prov, tipo, cal, valores(), progreso=prog, titulo=t_tit.value.strip() or None, subtitulo=t_sub.value, subtitulo2=("" if cb_sub2.value else (t_sub2.value or None)), blender=estado["blender"], gpu=bool(cb_gpu.value and estado["gpu"]), carpeta=carpeta)
+                arch = generar_una(prov, tipo, cal, valores(), progreso=prog, titulo=t_tit.value.strip() or None, subtitulo=t_sub.value, subtitulo2=("" if cb_sub2.value else (t_sub2.value or None)), blender=estado["blender"], gpu=bool(cb_gpu.value and estado["gpu"]), carpeta=carpeta,
+                                    pueblos=(6 if cb_pueblos.value else 0), picos=(4 if cb_picos.value else 0), montanas=(3 if cb_montanas.value else 0), rios=cb_rios.value, construida=cb_construida.value)
                 from PIL import Image
                 im = Image.open(arch[0]); im.thumbnail((1200, 1500)); vp = os.path.join(carpeta, "_vista.jpg"); im.convert("RGB").save(vp, quality=90); display(IPImage(vp))
                 print(f"Listo en {(time.time() - t0) / 60:.1f} min: {', '.join(os.path.basename(a) for a in arch)}")
@@ -134,6 +143,8 @@ def mostrar(carpeta="salidas_geologia"):
                 descargar(arch)
     b_redesc.on_click(redescargar); refrescar_hist()
     panel_gen = W.VBox([W.HTML("<h3>Generar un mapa</h3><div style='font:12px sans-serif;color:#555'>Elige provincia, tipo y calidad y pulsa <b>Generar mapa</b>. Puedes cambiar de provincia y repetir tantas veces como quieras.</div>"),
-                        dd_prov, tb_tipo, dd_cal, t_tit, t_sub, W.HBox([t_sub2, cb_sub2]), W.HBox([cb_gpu, cb_desc]), b_gen, barra, etq, out, W.HBox([hist, b_redesc])])
+                        dd_prov, tb_tipo, dd_cal, t_tit, t_sub, W.HBox([t_sub2, cb_sub2]), W.HBox([cb_gpu, cb_desc]),
+                        capas_lbl, W.HBox([cb_pueblos, cb_picos, cb_montanas, cb_rios, cb_construida]),
+                        b_gen, barra, etq, out, W.HBox([hist, b_redesc])])
     tabs = W.Tab(children=[panel_gen, panel_cred]); tabs.set_title(0, "Generar"); tabs.set_title(1, "Créditos")
     display(tabs); return dict(titulo=t_tit, subtitulo=t_sub, subtitulo2=t_sub2, provincia=dd_prov, tipo=tb_tipo, calidad=dd_cal, creditos=cw, generar=generar, panel=tabs)

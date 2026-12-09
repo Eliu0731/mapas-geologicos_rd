@@ -11,6 +11,7 @@ import argparse, os, sys, time, traceback, textwrap
 AQUI = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, AQUI)
 import numpy as np
 import sgn_geologia as sg
+import capas_geo as cg
 
 ARCHIVO_LIMITES = os.path.join(AQUI, "provincias.gpkg")         # límites del IGN, campo TOPONIMIA
 CORRECCIONES = {"SAN PEDRO DE MACORIS": "San Pedro de Macorís", "SANTIAGO RODRIGUEZ": "Santiago Rodríguez"}
@@ -107,8 +108,13 @@ def _nombre_largo(u, ancho=62):
     return textwrap.fill(t, ancho)
 
 
-def generar_plano(provincia, salida=None, carpeta_datos="datos_sgn", dpi=200, gpkg=True, autor="Elaborado por Claude", plano_geom=None, fondo="#ffffff", pie=None, titulo=None, subtitulo=None, subtitulo2=None):
-    """Mapa geológico plano de la provincia (PNG), con leyenda del propio plano del SGN y % de área por unidad. Devuelve la ruta."""
+def generar_plano(provincia, salida=None, carpeta_datos="datos_sgn", dpi=200, gpkg=True, autor="Elaborado por Claude", plano_geom=None, fondo="#ffffff", pie=None, titulo=None, subtitulo=None, subtitulo2=None,
+                  pueblos=0, picos=0, montanas=0, rios=False, construida=False):
+    """Mapa geológico plano de la provincia (PNG), con leyenda del propio plano del SGN y % de área por unidad. Devuelve la ruta.
+    Capas opcionales (apagadas por defecto, para no cambiar el aspecto de siempre): pueblos=n (poblados con más nombre, GeoNames),
+    picos=n (cimas con su altitud si GeoNames la trae), montanas=n (cordilleras/sierras con nombre), rios=True (OpenStreetMap),
+    construida=True (huella de edificios, Overture Maps o, si falla, OpenStreetMap). Cada una se descarga una vez y se cachea en
+    `carpeta_datos`; si no hay red o no hay datos para la provincia, esa capa simplemente se omite."""
     import matplotlib; matplotlib.use("Agg")
     import matplotlib.pyplot as plt
     from matplotlib.patches import Polygon as MPoly, Rectangle, PathPatch
@@ -142,7 +148,38 @@ def generar_plano(provincia, salida=None, carpeta_datos="datos_sgn", dpi=200, gp
     for u in uni:
         g = u["geom"].intersection(geom)
         if not g.is_empty: parches(g, facecolor=u["color"], edgecolor=(1, 1, 1, 0.55), lw=0.35, zorder=2)
+    # ---- capas opcionales: huella construida y ríos (bajo el límite, sobre las unidades) ----
+    if construida:
+        try:
+            m = cg.construida(geom, carpeta_datos, _slug(provincia))
+            if m is not None:
+                mk, mx0, my1, mcs = m
+                rgba = np.zeros((*mk.shape, 4), np.float32); rgba[..., :3] = 0.12; rgba[..., 3] = np.where(mk, 0.55, 0.0)
+                a.imshow(rgba, extent=(mx0, mx0 + mk.shape[1] * mcs, my1 - mk.shape[0] * mcs, my1), origin="upper", zorder=2.5, interpolation="nearest")
+        except Exception as e:
+            print("  (huella construida: no se pudo dibujar:", repr(e)[:90], ")")
+    if rios:
+        try:
+            for ln in cg.rios(geom, carpeta_datos, _slug(provincia)):
+                a.plot(ln[:, 0], ln[:, 1], color="#1c5a8c", lw=1.1, zorder=3, solid_capstyle="round")
+        except Exception as e:
+            print("  (ríos: no se pudieron dibujar:", repr(e)[:90], ")")
     parches(geom.buffer(0), facecolor="none", edgecolor="#222", lw=1.0, zorder=5)
+    # ---- capas opcionales: pueblos, picos y montañas (sobre el límite) ----
+    import matplotlib.patheffects as pe
+    halo = [pe.withStroke(linewidth=2.6, foreground="white")]
+    if pueblos:
+        for nom, pob, x, y in cg.pueblos(geom, carpeta_datos, pueblos):
+            a.plot(x, y, "o", ms=4.2, mfc="#222", mec="white", mew=0.6, zorder=7)
+            a.text(x + 0.010 * w, y, nom.upper(), fontsize=7.6, fontweight="bold", color="#111", va="center", zorder=7, path_effects=halo)
+    if montanas:
+        for nom, x, y in cg.montanas(geom, carpeta_datos, montanas):
+            a.text(x, y, nom, fontsize=8.2, style="italic", color="#3a3a3a", ha="center", va="center", zorder=7, path_effects=halo)
+    if picos:
+        for nom, alt, x, y in cg.cimas(geom, carpeta_datos, picos):
+            a.plot(x, y, "^", ms=6.5, mfc="#222", mec="white", mew=0.7, zorder=7)
+            etq_pico = f"{nom}\n{alt} m" if alt else nom
+            a.text(x + 0.010 * w, y, etq_pico, fontsize=7.2, color="#111", va="center", zorder=7, path_effects=halo, linespacing=1.15)
     # barra de escala y norte
     for L in (5, 10, 20, 25, 50, 100):
         if L * 1000 >= w * 0.18: break
@@ -178,6 +215,8 @@ def generar_plano(provincia, salida=None, carpeta_datos="datos_sgn", dpi=200, gp
             L_ax.text(xo + colw - 0.15, yy - 0.06, f"{pct[i]:.1f} %".replace(".", ","), fontsize=8.6, va="top", ha="right", color="#555")
             yy -= alto[i] + sep
     pie_txt = pie if pie is not None else f"{autor} | Datos: {FUENTE}; límites provinciales del IGN. Los límites internos pueden ser aproximados (escala del mapa original)."
+    extra_f = [s for cond, s in ((pueblos or picos or montanas, "poblados/cimas: GeoNames"), (rios, "ríos: OpenStreetMap"), (construida, "edificios: Overture Maps/OSM")) if cond]
+    if extra_f: pie_txt += " Además: " + ", ".join(extra_f) + "."
     pie_lin = textwrap.wrap(pie_txt, 170) or [""]                                    # varias líneas si es largo
     for k_, l_ in enumerate(pie_lin[:3]):
         fig.text(0.5, (0.35 + 0.22 * (len(pie_lin[:3]) - 1) / 2 - 0.22 * k_) / FH, l_, ha="center", va="center", fontsize=7.2, color="#444")
@@ -229,9 +268,12 @@ if __name__ == "__main__":
     ap.add_argument("provincia", nargs="?"); ap.add_argument("-o", "--salida"); ap.add_argument("--todas", action="store_true"); ap.add_argument("--3d", dest="tres_d", action="store_true")
     ap.add_argument("--ancho", type=int, default=3000); ap.add_argument("--muestras", type=int, default=32); ap.add_argument("--gpu", action="store_true")
     ap.add_argument("--blender"); ap.add_argument("--autor", default="Elaborado por Claude"); ap.add_argument("--dpi", type=int, default=200)
+    ap.add_argument("--pueblos", type=int, default=0); ap.add_argument("--picos", type=int, default=0); ap.add_argument("--montanas", type=int, default=0)
+    ap.add_argument("--rios", action="store_true"); ap.add_argument("--construida", action="store_true")
     a = ap.parse_args()
+    capas_kw = dict(pueblos=a.pueblos, picos=a.picos, montanas=a.montanas, rios=a.rios, construida=a.construida)
     if a.tres_d: kw = dict(ancho=a.ancho, muestras=a.muestras, gpu=a.gpu, blender=a.blender, autor=a.autor)
-    else: kw = dict(dpi=a.dpi, autor=a.autor)
+    else: kw = dict(dpi=a.dpi, autor=a.autor, **capas_kw)
     if a.todas: generar_todas(estilo="3d" if a.tres_d else "plano", **kw)
     elif a.provincia: (generar_geologia if a.tres_d else generar_plano)(a.provincia, salida=a.salida, **kw)
     else: ap.error("indica una provincia o usa --todas")

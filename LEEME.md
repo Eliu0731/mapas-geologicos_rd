@@ -44,3 +44,15 @@ Los PDF se descargan de `sgn.gob.do/images/docs/repo/mg100_prov/MG_100_<Provinci
 Programáticamente: `pg.generar_una(provincia, "plano"|"3d", calidad, dict_creditos)`.
 - En la pestaña **Generar** también puedes cambiar el **Título** (vacío = nombre de la provincia), el **Subtítulo** y el **Subtítulo 2** (vacío = el predeterminado; casilla "Sin subtítulo 2" para quitarlo). Programáticamente: `generar_una(..., titulo=, subtitulo=, subtitulo2=)`.
 - **Barra de progreso** en la pestaña Generar: en 3D muestra la muestra de Cycles (p. ej. 9/24) y el tiempo restante estimado; en plano, las etapas. Programáticamente: `generar_una(..., progreso=lambda fraccion, texto: ...)`.
+
+## Capas opcionales (nuevo): picos, montañas, pueblos, ríos, huella construida
+Solo para el **mapa plano** (el 3D no las admite por ahora). Todas apagadas por defecto; se activan con casillas en la pestaña Generar o con parámetros de `generar_plano(...)`:
+- **Pueblos** (`pueblos=n`) – los *n* poblados de más población dentro de la provincia (GeoNames), con punto y nombre.
+- **Picos** (`picos=n`) – las *n* cimas más altas (GeoNames, fcode PK/MT/HLL), con triángulo, nombre y altitud cuando GeoNames la trae.
+- **Montañas** (`montanas=n`) – hasta *n* cordilleras/sierras con nombre dentro de la provincia (GeoNames, fcode MTS), en cursiva.
+- **Ríos** (`rios=True`) – ríos (`waterway=river`) de OpenStreetMap, recortados al límite provincial.
+- **Huella construida** (`construida=True`) – edificios de Overture Maps (con OpenStreetMap de respaldo si Overture falla), rasterizados como una mancha gris semitransparente.
+
+Todo vive en `capas_geo.py`. GeoNames (pueblos/picos/montañas) y los edificios/ríos se descargan una vez y se guardan en `datos_sgn/` (no se vuelven a bajar). Si no hay red, o Overpass/Overture no responden, esa capa simplemente se omite (se avisa por consola) y el resto del mapa se genera igual. Los créditos del pie mencionan automáticamente las fuentes usadas (GeoNames, OpenStreetMap, Overture Maps) cuando alguna capa está activa.
+
+Línea de comandos: `python mapa_geologia.py "La Vega" --pueblos 6 --picos 4 --montanas 3 --rios --construida`.

@@ -2,5 +2,6 @@ __pycache__/
 *.pyc
 trabajo*/
 salidas*/
+datos_sgn/
 *.png
 *.jpg
