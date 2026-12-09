@@ -205,17 +205,19 @@ def _bandera_rd(dr, x, y, w, h):
     dr.rectangle([x, y, x + w, y + h], outline=(160, 160, 160), width=2)
 
 
-def _pastel(img, cx, cy, R, pct, pal, S, F, titulo="% de cobertura"):
-    """Gráfico de pastel: porcentajes dentro de las porciones grandes y fuera (con línea guía) en las pequeñas. pct = [(clase, %)] de mayor a menor."""
+def _pastel(img, cx, cy, R, pct, pal, S, F, titulo="% de cobertura", oscuro=False):
+    """Gráfico de pastel: porcentajes dentro de las porciones grandes y fuera (con línea guía) en las pequeñas. pct = [(clase, %)] de mayor a menor.
+    oscuro=True adapta el título y las etiquetas/líneas guía externas a un fondo oscuro (para fondo="pizarra"/"negro")."""
     import math as _m
     tot = sum(p for _, p in pct); SSs = 3; pad = int(R * 0.15); L = 2 * R + 2 * pad
     patch = Image.new("RGBA", (L * SSs, L * SSs), (0, 0, 0, 0)); d = ImageDraw.Draw(patch)
     box = [pad * SSs, pad * SSs, (pad + 2 * R) * SSs, (pad + 2 * R) * SSs]; a0 = -90.0; ang = []
+    borde = (40, 40, 40, 255) if oscuro else (255, 255, 255, 255)
     for c, p in pct:
-        a1 = a0 + 360.0 * p / tot; d.pieslice(box, a0, a1, fill=tuple(pal[c]) + (255,), outline=(255, 255, 255, 255), width=max(2, int(2 * S * SSs)))
+        a1 = a0 + 360.0 * p / tot; d.pieslice(box, a0, a1, fill=tuple(pal[c]) + (255,), outline=borde, width=max(2, int(2 * S * SSs)))
         ang.append((a0 + a1) / 2 + 90.0); a0 = a1                      # ángulo medio desde las 12 h, en sentido horario
     patch = patch.resize((L, L), Image.LANCZOS); img.paste(patch, (int(cx - R - pad), int(cy - R - pad)), patch)
-    dr = ImageDraw.Draw(img); fb = F("Bold", 92); dr.text((cx - dr.textlength(titulo, font=fb) / 2, cy - R - 150 * S), titulo, font=fb, fill=(15, 15, 15))
+    dr = ImageDraw.Draw(img); fb = F("Bold", 92); dr.text((cx - dr.textlength(titulo, font=fb) / 2, cy - R - 150 * S), titulo, font=fb, fill=(230, 230, 230) if oscuro else (15, 15, 15))
     fmt = lambda p: f"{p:.0f}%" if p >= 10 else (f"{p:.1f}%" if p >= 1 else (f"{p:.2f}%" if p >= 0.01 else "<0.01%"))
     fi = F("Regular", 58); pos = lambda r, th: (cx + r * _m.sin(_m.radians(th)), cy - r * _m.cos(_m.radians(th)))
     fuera = []
@@ -224,12 +226,13 @@ def _pastel(img, cx, cy, R, pct, pal, S, F, titulo="% de cobertura"):
             x, y = pos(0.62 * R, th); col = (255, 255, 255) if sum(pal[c]) * 0.33 < 150 else (45, 45, 45); t = fmt(p)
             dr.text((x - dr.textlength(t, font=fi) / 2, y - 30 * S), t, font=fi, fill=col)
         else: fuera.append((c, p, th))
+    col_linea, col_etq = ((150, 160, 180), (210, 215, 230)) if oscuro else ((70, 80, 110), (55, 65, 95))
     for lado in (-1, 1):                                               # etiquetas pequeñas: columna a cada lado, sin solaparse
         g = sorted([f for f in fuera if (_m.sin(_m.radians(f[2])) >= 0) == (lado > 0)], key=lambda f: pos(R, f[2])[1]); prev = -1e9
         for c, p, th in g:
             ex, ey = pos(R, th); ly = max(ey, prev + 74 * S); prev = ly; lx = cx + lado * (R + 150 * S); t = fmt(p)
-            dr.line([(ex, ey), (lx - lado * 20 * S, ly)], fill=(70, 80, 110), width=max(2, int(3 * S)))
-            dr.text((lx if lado > 0 else lx - dr.textlength(t, font=fi), ly - 30 * S), t, font=fi, fill=(55, 65, 95))
+            dr.line([(ex, ey), (lx - lado * 20 * S, ly)], fill=col_linea, width=max(2, int(3 * S)))
+            dr.text((lx if lado > 0 else lx - dr.textlength(t, font=fi), ly - 30 * S), t, font=fi, fill=col_etq)
 
 
 def generar(provincia, salida=None, trabajo="trabajo_cobertura", anio=2024, dem=None, autor="Elaborado por Claude",

@@ -5,6 +5,7 @@
 """
 import os, time, traceback
 from mapa_geologia import (provincias, generar_plano, generar_geologia, instalar_blender, armar_creditos, CREDITOS_BASE, _slug)
+from mapa_blender import FONDOS
 
 CALIDAD_PLANO = {"borrador (110 dpi)": 110, "buena (200 dpi)": 200, "impresión (300 dpi)": 300}
 CALIDAD_3D = {"borrador (1200 px, 8 muestras)": (1200, 8), "buena (2000 px, 16 muestras)": (2000, 16), "alta (3000 px, 32 muestras)": (3000, 32)}
@@ -21,9 +22,10 @@ CAMPOS = [  # (clave, etiqueta, ayuda)
 
 
 def generar_una(provincia, tipo, calidad, creditos, titulo=None, subtitulo=None, subtitulo2=None, progreso=None, blender=None, gpu=False, carpeta="salidas_geologia", carpeta_datos="datos_sgn",
-                pueblos=0, picos=0, montanas=0, rios=False, construida=False):
+                pueblos=0, picos=0, montanas=0, rios=False, construida=False, fondo="blanco"):
     """Genera UN mapa y devuelve la lista de archivos creados. `creditos` = dict con las claves de CREDITOS_BASE.
-    pueblos/picos/montanas/rios/construida: capas opcionales, solo para el mapa plano (el 3D no las admite todavía)."""
+    pueblos/picos/montanas/rios/construida: capas opcionales, solo para el mapa plano (el 3D no las admite todavía).
+    fondo: solo para el mapa 3D (nombre de mapa_blender.FONDOS o tupla (r,g,b))."""
     P = progreso or (lambda f, t="": None)
     os.makedirs(carpeta, exist_ok=True); c = dict(CREDITOS_BASE); c.update(creditos or {})
     kw = lambda t: dict(elaboracion=c["elaboracion"], inspirado=c["inspirado"], limites=c["limites"], render=c["render"], personalizado=c["personalizado"],
@@ -37,7 +39,7 @@ def generar_una(provincia, tipo, calidad, creditos, titulo=None, subtitulo=None,
     ancho, muestras = CALIDAD_3D[calidad]
     sal = os.path.join(carpeta, f"mapa_{_slug(provincia)}_geologia_blender.jpg")
     generar_geologia(provincia, salida=sal, carpeta_datos=carpeta_datos, autor=c["elaboracion"], ancho=ancho, muestras=muestras, gpu=gpu, blender=blender,
-                     trabajo="trabajo", pie=armar_creditos("3d", **kw("3d")), titulo=titulo or None, subtitulo=subtitulo, subtitulo2=subtitulo2, progreso=progreso)
+                     trabajo="trabajo", pie=armar_creditos("3d", **kw("3d")), titulo=titulo or None, subtitulo=subtitulo, subtitulo2=subtitulo2, progreso=progreso, fondo=fondo)
     return [sal]
 
 
@@ -88,6 +90,8 @@ def mostrar(carpeta="salidas_geologia"):
     cb_rios = W.Checkbox(value=False, description="Ríos", indent=False)
     cb_construida = W.Checkbox(value=False, description="Huella construida", indent=False)
     capas_lbl = W.HTML("<span style='font:12px sans-serif;color:#555'>Capas opcionales (solo mapa plano; GeoNames / OpenStreetMap / Overture Maps):</span>")
+    capas_fila = W.HBox([cb_pueblos, cb_picos, cb_montanas, cb_rios, cb_construida])
+    dd_fondo = W.Dropdown(options=list(FONDOS), value="blanco", description="Fondo (solo 3D)", layout=W.Layout(width="420px"), style={"description_width": "110px"})
     b_gen = W.Button(description="Generar mapa", button_style="primary", icon="map", layout=W.Layout(width="200px"))
     barra = W.FloatProgress(value=0, min=0, max=1, description="Progreso", bar_style="info", layout=W.Layout(width="520px"), style={"description_width": "110px"})
     etq = W.HTML("<span style='font:12px sans-serif;color:#555'>En espera</span>")
@@ -98,9 +102,12 @@ def mostrar(carpeta="salidas_geologia"):
     b_redesc = W.Button(description="Descargar", icon="download", layout=W.Layout(width="130px"))
 
     def cambia_tipo(_):
-        if tb_tipo.value == "plano": dd_cal.options = list(CALIDAD_PLANO); dd_cal.value = "buena (200 dpi)"
+        es_plano = tb_tipo.value == "plano"
+        if es_plano: dd_cal.options = list(CALIDAD_PLANO); dd_cal.value = "buena (200 dpi)"
         else: dd_cal.options = list(CALIDAD_3D); dd_cal.value = "borrador (1200 px, 8 muestras)"
-    tb_tipo.observe(cambia_tipo, names="value")
+        capas_lbl.layout.display = capas_fila.layout.display = "" if es_plano else "none"
+        dd_fondo.layout.display = "none" if es_plano else ""
+    tb_tipo.observe(cambia_tipo, names="value"); cambia_tipo(None)
 
     def descargar(arch):
         try:
@@ -123,7 +130,7 @@ def mostrar(carpeta="salidas_geologia"):
                     import subprocess; estado["gpu"] = subprocess.run("nvidia-smi -L", shell=True, capture_output=True, text=True).returncode == 0
                 print(f"Generando {prov} ({'3D' if tipo == '3d' else 'plano'}, {cal})…")
                 arch = generar_una(prov, tipo, cal, valores(), progreso=prog, titulo=t_tit.value.strip() or None, subtitulo=t_sub.value, subtitulo2=("" if cb_sub2.value else (t_sub2.value or None)), blender=estado["blender"], gpu=bool(cb_gpu.value and estado["gpu"]), carpeta=carpeta,
-                                    pueblos=(6 if cb_pueblos.value else 0), picos=(4 if cb_picos.value else 0), montanas=(3 if cb_montanas.value else 0), rios=cb_rios.value, construida=cb_construida.value)
+                                    pueblos=(6 if cb_pueblos.value else 0), picos=(4 if cb_picos.value else 0), montanas=(3 if cb_montanas.value else 0), rios=cb_rios.value, construida=cb_construida.value, fondo=dd_fondo.value)
                 from PIL import Image
                 im = Image.open(arch[0]); im.thumbnail((1200, 1500)); vp = os.path.join(carpeta, "_vista.jpg"); im.convert("RGB").save(vp, quality=90); display(IPImage(vp))
                 print(f"Listo en {(time.time() - t0) / 60:.1f} min: {', '.join(os.path.basename(a) for a in arch)}")
@@ -144,7 +151,7 @@ def mostrar(carpeta="salidas_geologia"):
     b_redesc.on_click(redescargar); refrescar_hist()
     panel_gen = W.VBox([W.HTML("<h3>Generar un mapa</h3><div style='font:12px sans-serif;color:#555'>Elige provincia, tipo y calidad y pulsa <b>Generar mapa</b>. Puedes cambiar de provincia y repetir tantas veces como quieras.</div>"),
                         dd_prov, tb_tipo, dd_cal, t_tit, t_sub, W.HBox([t_sub2, cb_sub2]), W.HBox([cb_gpu, cb_desc]),
-                        capas_lbl, W.HBox([cb_pueblos, cb_picos, cb_montanas, cb_rios, cb_construida]),
+                        capas_lbl, capas_fila, dd_fondo,
                         b_gen, barra, etq, out, W.HBox([hist, b_redesc])])
     tabs = W.Tab(children=[panel_gen, panel_cred]); tabs.set_title(0, "Generar"); tabs.set_title(1, "Créditos")
     display(tabs); return dict(titulo=t_tit, subtitulo=t_sub, subtitulo2=t_sub2, provincia=dd_prov, tipo=tb_tipo, calidad=dd_cal, creditos=cw, generar=generar, panel=tabs)

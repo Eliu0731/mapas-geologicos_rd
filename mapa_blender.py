@@ -18,6 +18,18 @@ import mapa_cobertura as mc
 
 BLENDER_URL = "https://download.blender.org/release/Blender4.2/blender-4.2.3-linux-x64.tar.xz"
 
+FONDOS = {           # paleta de fondos para el mapa 3D; también se puede pasar una tupla (r, g, b) propia
+    "blanco": (255, 255, 255), "crema": (250, 246, 236), "gris claro": (228, 228, 228),
+    "azul grisáceo": (210, 219, 224), "pizarra": (46, 54, 64), "negro": (18, 18, 20),
+}
+
+
+def _color_fondo(fondo):
+    """Resuelve `fondo` (nombre de FONDOS o tupla (r,g,b)) y dice si conviene texto claro u oscuro encima."""
+    col = FONDOS.get(fondo, fondo) if isinstance(fondo, str) else tuple(fondo)
+    oscuro = sum(col[:3]) < 400                                   # luminancia aproximada baja -> fondo oscuro
+    return col, oscuro
+
 
 def instalar_blender(destino="blender_portable"):
     """Descarga Blender 4.2 LTS portable (Linux) y devuelve la ruta al ejecutable. Útil en Google Colab."""
@@ -67,7 +79,7 @@ def _comando_blender(params, blender):
 
 def generar_blender(provincia, salida=None, trabajo="trabajo_blender", anio=2024, dem=None, autor="Elaborado por Claude",
                     quitar_clases=(), ocultar_vacias=True, ancho=3600, muestras=40, azimut=60, elevacion=34, exageracion=None,
-                    sol=2.0, ambiente=0.5, gpu=False, blender=None, mostrar=True, pastel=True, render_existente=None, capa=None, limites=None, bandera=True, titulo=None, progreso=None):
+                    sol=2.0, ambiente=0.5, gpu=False, blender=None, mostrar=True, pastel=True, render_existente=None, capa=None, limites=None, bandera=True, titulo=None, progreso=None, fondo="blanco"):
     """ancho: px del render (3600 = alta calidad; 1800 = borrador rápido). azimut: de dónde viene el sol (60 = ENE, sombra a la izquierda;
     315 = NO, sombra a la derecha-abajo). exageracion: None = automática según el relieve. gpu=True usa OptiX/CUDA si hay GPU."""
     P = progreso or (lambda f, t="": None); P(0.02, "Preparando relieve y colores…")
@@ -122,7 +134,7 @@ def generar_blender(provincia, salida=None, trabajo="trabajo_blender", anio=2024
     P(0.92, "Componiendo mapa final (leyenda, título, créditos)…")
     print("render listo")
     # ---- composición final ----
-    img = _componer(out_png, titulo or provincia, anio, autor, pal, pct if pastel else None, nombres, T, bandera)
+    img = _componer(out_png, titulo or provincia, anio, autor, pal, pct if pastel else None, nombres, T, bandera, fondo)
     img.save(salida, quality=93); print("listo:", salida, img.size); P(1.0, "Listo")
     if mostrar:
         try:
@@ -159,8 +171,10 @@ def _rasterizar_capa(capa, D):
     return lc, pal, nombres, {c: 1.0 for c in pal}, capa.get("textos", {})
 
 
-def _componer(src, provincia, anio, autor, pal, pct=None, nombres=None, T=None, bandera=True):
+def _componer(src, provincia, anio, autor, pal, pct=None, nombres=None, T=None, bandera=True, fondo="blanco"):
     nombres = nombres or mc.NOMBRES; T = T or {}
+    col_fondo, oscuro = _color_fondo(fondo)
+    texto = (232, 232, 232) if oscuro else (20, 20, 20); texto_tenue = (205, 205, 205) if oscuro else (30, 30, 30)
     r = Image.open(src).convert("RGBA")
     a_ = np.asarray(r).copy(); al = a_[..., 3].astype(np.float32) / 255
     hh, ww = al.shape; m = int(0.05 * max(hh, ww))
@@ -169,20 +183,22 @@ def _componer(src, provincia, anio, autor, pal, pct=None, nombres=None, T=None, 
     a_[..., 3] = (al * 255).astype(np.uint8); r = Image.fromarray(a_, "RGBA")
     RW, RH = r.size; S = RW / 3600.0
     n = len(pal); sup, inf = int((1150 if (pct and bandera) else 900) * S), int((820 + 90 * n + (150 if pct else 0)) * S); CW, CH = RW, RH + sup + inf
-    img = Image.new("RGBA", (CW, CH), (255, 255, 255, 255)); img.alpha_composite(r, (0, sup)); img = img.convert("RGB")
+    img = Image.new("RGBA", (CW, CH), (*col_fondo, 255)); img.alpha_composite(r, (0, sup)); img = img.convert("RGB")
     dr = ImageDraw.Draw(img); F = lambda n, s: mc._fuente(n, int(s * S))
-    centro = lambda t, y, fo, fill=(10, 10, 10): dr.text(((CW - dr.textlength(t, font=fo)) / 2, y * S), t, font=fo, fill=fill)
+    centro = lambda t, y, fo, fill=texto: dr.text(((CW - dr.textlength(t, font=fo)) / 2, y * S), t, font=fo, fill=fill)
     centro(provincia, 140, F("Bold", 300)); centro(T.get("sub1", "Mapa de cobertura del suelo"), 500, F("Regular", 95)); (centro(T.get("sub2", str(anio)), 625, F("Regular", 95)) if T.get("sub2", str(anio)) else None)
     if pct:
         if bandera: mc._bandera_rd(dr, int(CW / 2 - 120 * S), int(790 * S), int(240 * S), int(160 * S))
-        mc._pastel(img, int(CW - 900 * S), int(CH - 770 * S), int(380 * S), pct, pal, S, F, titulo=T.get("pastel", "% de cobertura")); dr = ImageDraw.Draw(img)
+        mc._pastel(img, int(CW - 900 * S), int(CH - 770 * S), int(380 * S), pct, pal, S, F, titulo=T.get("pastel", "% de cobertura"), oscuro=oscuro); dr = ImageDraw.Draw(img)
     lx = int(300 * S); ly = int(CH - (560 + 90 * n) * S)
-    dr.text((lx, ly), "Leyenda", font=F("Regular", 115), fill=(20, 20, 20)); dr.text((lx, ly + 175 * S), T.get("clases", "Clases"), font=F("Regular", 74), fill=(20, 20, 20))
+    dr.text((lx, ly), "Leyenda", font=F("Regular", 115), fill=texto); dr.text((lx, ly + 175 * S), T.get("clases", "Clases"), font=F("Regular", 74), fill=texto)
     for k, c in enumerate(pal):
         y = ly + (285 + k * 90) * S
-        dr.rectangle([lx, y, lx + 135 * S, y + 64 * S], fill=pal[c], outline=(225, 225, 225) if sum(pal[c]) > 650 else None)
-        dr.text((lx + 185 * S, y - 6 * S), nombres[c], font=F("Regular", 72), fill=(20, 20, 20))
-    centro(T.get("pie") or f"{autor} | Datos: Esri Land Cover {anio} (Sentinel-2, 10 m) y Copernicus GLO-30 | Render: Blender (Cycles)", (CH / S) - 150, F("Regular", 56), fill=(30, 30, 30))
+        bajo_contraste = sum(abs(a - b) for a, b in zip(pal[c], col_fondo)) < 90             # la unidad se confunde con el fondo
+        borde = ((60, 60, 60) if oscuro else (225, 225, 225)) if bajo_contraste else None
+        dr.rectangle([lx, y, lx + 135 * S, y + 64 * S], fill=pal[c], outline=borde)
+        dr.text((lx + 185 * S, y - 6 * S), nombres[c], font=F("Regular", 72), fill=texto)
+    centro(T.get("pie") or f"{autor} | Datos: Esri Land Cover {anio} (Sentinel-2, 10 m) y Copernicus GLO-30 | Render: Blender (Cycles)", (CH / S) - 150, F("Regular", 56), fill=texto_tenue)
     return img
 
 
@@ -191,6 +207,8 @@ if __name__ == "__main__":
     ap.add_argument("--ancho", type=int, default=3600); ap.add_argument("--muestras", type=int, default=40)
     ap.add_argument("--quitar", type=int, nargs="*", default=[]); ap.add_argument("--gpu", action="store_true")
     ap.add_argument("--blender"); ap.add_argument("--autor", default="Elaborado por Claude"); ap.add_argument("--trabajo", default="trabajo_blender")
-    ap.add_argument("--azimut", type=float, default=60); a = ap.parse_args()
+    ap.add_argument("--azimut", type=float, default=60); ap.add_argument("--fondo", default="blanco", help="nombre de FONDOS o 'r,g,b'")
+    a = ap.parse_args()
+    fondo = tuple(int(v) for v in a.fondo.split(",")) if "," in a.fondo else a.fondo
     generar_blender(a.provincia, a.salida, a.trabajo, autor=a.autor, quitar_clases=tuple(a.quitar), ancho=a.ancho, muestras=a.muestras,
-                    gpu=a.gpu, blender=a.blender, azimut=a.azimut, mostrar=False)
+                    gpu=a.gpu, blender=a.blender, azimut=a.azimut, mostrar=False, fondo=fondo)

@@ -1,15 +1,13 @@
 # Mapas geológicos de las 32 provincias de RD (SGN)
 
-[![Abrir en Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/Eliu0731/mapas-geologicos_rd/blob/main/mapa_geologia_colab.ipynb)
-
 Convierte los planos geológicos provinciales del Servicio Geológico Nacional (PDF vectoriales, 1:100 000, recortados del mapa 1:250 000) en:
 - **Mapa plano** (PNG) con leyenda (código · descripción) y porcentaje de área por unidad.
 - **GeoPackage** (EPSG:32619) con `codigo`, `descripcion`, `otros_codigos`, `color`, `km2`, `pct`.
 - **Mapa 3D** opcional (relieve Copernicus GLO-30 renderizado con Blender/Cycles, coloreado con las unidades).
 
 ## Uso rápido (Colab)
-1. Pulsa el botón **Abrir en Colab** de arriba (o abre `mapa_geologia_colab.ipynb` desde GitHub con "Open in Colab").
-2. Ejecuta las celdas en orden; la primera clona el repositorio solo (sin subir nada a mano).
+1. Abre `mapa_geologia_colab.ipynb` en Google Colab.
+2. Ejecuta las celdas en orden y sube `mapa_geologia_panel.zip` cuando se pida.
 3. En el panel, elige la provincia en la lista desplegable y pulsa **Generar mapa**; se hace de una en una (puedes repetir cambiando la provincia).
 
 ## Uso en Python
@@ -58,3 +56,8 @@ Solo para el **mapa plano** (el 3D no las admite por ahora). Todas apagadas por 
 Todo vive en `capas_geo.py`. GeoNames (pueblos/picos/montañas) y los edificios/ríos se descargan una vez y se guardan en `datos_sgn/` (no se vuelven a bajar). Si no hay red, o Overpass/Overture no responden, esa capa simplemente se omite (se avisa por consola) y el resto del mapa se genera igual. Los créditos del pie mencionan automáticamente las fuentes usadas (GeoNames, OpenStreetMap, Overture Maps) cuando alguna capa está activa.
 
 Línea de comandos: `python mapa_geologia.py "La Vega" --pueblos 6 --picos 4 --montanas 3 --rios --construida`.
+
+## Fondo del mapa 3D (nuevo)
+El mapa 3D (Blender) ya no es solo fondo blanco. En el panel, el selector **"Fondo (solo 3D)"** (pestaña Generar, solo visible con tipo "Mapa 3D") ofrece: `blanco`, `crema`, `gris claro`, `azul grisáceo`, `pizarra`, `negro`. El texto y los bordes de la leyenda se ajustan solos (claros sobre fondo oscuro, oscuros sobre fondo claro), y una unidad con color muy parecido al fondo recibe un borde de contraste automático.
+
+Programáticamente: `generar_geologia(provincia, fondo="pizarra")` (o una tupla `(r, g, b)` propia). Línea de comandos: `python mapa_geologia.py "La Vega" --3d --fondo pizarra` (o `--fondo 40,40,40`).

@@ -270,9 +270,11 @@ if __name__ == "__main__":
     ap.add_argument("--blender"); ap.add_argument("--autor", default="Elaborado por Claude"); ap.add_argument("--dpi", type=int, default=200)
     ap.add_argument("--pueblos", type=int, default=0); ap.add_argument("--picos", type=int, default=0); ap.add_argument("--montanas", type=int, default=0)
     ap.add_argument("--rios", action="store_true"); ap.add_argument("--construida", action="store_true")
+    ap.add_argument("--fondo", default="blanco", help="mapa 3D: blanco/crema/gris claro/azul grisáceo/pizarra/negro, o 'r,g,b'")
     a = ap.parse_args()
     capas_kw = dict(pueblos=a.pueblos, picos=a.picos, montanas=a.montanas, rios=a.rios, construida=a.construida)
-    if a.tres_d: kw = dict(ancho=a.ancho, muestras=a.muestras, gpu=a.gpu, blender=a.blender, autor=a.autor)
+    fondo = tuple(int(v) for v in a.fondo.split(",")) if "," in a.fondo else a.fondo
+    if a.tres_d: kw = dict(ancho=a.ancho, muestras=a.muestras, gpu=a.gpu, blender=a.blender, autor=a.autor, fondo=fondo)
     else: kw = dict(dpi=a.dpi, autor=a.autor, **capas_kw)
     if a.todas: generar_todas(estilo="3d" if a.tres_d else "plano", **kw)
     elif a.provincia: (generar_geologia if a.tres_d else generar_plano)(a.provincia, salida=a.salida, **kw)
