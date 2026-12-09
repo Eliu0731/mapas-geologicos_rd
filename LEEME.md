@@ -1,13 +1,15 @@
 # Mapas geológicos de las 32 provincias de RD (SGN)
 
+[![Abrir en Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/Eliu0731/mapas-geologicos_rd/blob/main/mapa_geologia_colab.ipynb)
+
 Convierte los planos geológicos provinciales del Servicio Geológico Nacional (PDF vectoriales, 1:100 000, recortados del mapa 1:250 000) en:
 - **Mapa plano** (PNG) con leyenda (código · descripción) y porcentaje de área por unidad.
 - **GeoPackage** (EPSG:32619) con `codigo`, `descripcion`, `otros_codigos`, `color`, `km2`, `pct`.
 - **Mapa 3D** opcional (relieve Copernicus GLO-30 renderizado con Blender/Cycles, coloreado con las unidades).
 
 ## Uso rápido (Colab)
-1. Abre `mapa_geologia_colab.ipynb` en Google Colab.
-2. Ejecuta las celdas en orden y sube `mapa_geologia_panel.zip` cuando se pida.
+1. Pulsa el botón **Abrir en Colab** de arriba (o abre `mapa_geologia_colab.ipynb` desde GitHub con "Open in Colab").
+2. Ejecuta las celdas en orden; la primera clona el repositorio solo (sin subir nada a mano).
 3. En el panel, elige la provincia en la lista desplegable y pulsa **Generar mapa**; se hace de una en una (puedes repetir cambiando la provincia).
 
 ## Uso en Python
