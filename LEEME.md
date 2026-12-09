@@ -63,10 +63,10 @@ Línea de comandos: `python mapa_geologia.py "La Vega" --pueblos 6 --picos 4 --m
 Tercer tipo de mapa del panel («Capacidad productiva + huella») y módulo `mapa_capacidad.py`. Pinta la provincia con las clases de capacidad productiva (I–VIII y lagos) de `capacidad_productiva.gpkg` (todo el país, EPSG:32619; si el archivo no está junto a los scripts se baja de Drive una sola vez) y añade:
 
 - **Leyenda** con la descripción corta de cada clase y su % del área de la provincia.
-- **Gráfico «Huella edificada sobre cada clase de suelo»**: por clase, una barra gris (% del área de la provincia) frente a una barra de color (% de la huella edificada), con hectáreas de huella, n.º de edificios y % de la clase que está edificado. Cada edificio (Overture Maps; respaldo OpenStreetMap) cuenta en la clase donde cae su centroide.
+- **Gráfico «Huella edificada sobre cada clase de suelo»**: por clase, una barra gris (% del área de la provincia) frente a una barra de color (% de la huella edificada), con km² de huella, n.º de edificios y % de la clase que está edificado. Cada edificio (Overture Maps; respaldo OpenStreetMap) cuenta en la clase donde cae su centroide.
 - **Capas activables**: pueblos, picos, montañas, ríos y huella construida (mancha de edificios sobre el mapa); las mismas casillas del mapa geológico plano. El gráfico de huella se calcula siempre.
 - **Relieve y transparencia**: casilla «Relieve (DEM Copernicus GLO-30) bajo la capa», control de **transparencia de la capa** (0–90 %; al activar el relieve sube sola a 40 %) y exageración vertical (1–6). El DEM se baja por mosaicos de 1° (≈30 MB c/u) a `datos_sgn/copernicus/` una sola vez; con `dem="ruta*.tif"` puedes usar tu propio DEM.
-- Salidas: PNG + GeoPackage (una fila por clase con área, huella y edificios) + CSV `_huella_por_clase.csv`.
+- Salidas: PNG + GeoPackage (una fila por clase con `area_km2`, `huella_km2` y edificios; superficies en km²) + CSV `_huella_por_clase.csv`.
 
 Las descripciones de clase son el resumen estándar de las clases agrológicas; el archivo solo trae el código de clase. Los créditos del pie de este tipo de mapa se arman con los campos del panel de créditos (Elaboración, Límites, Pie completo); la fuente de datos y la nota se ponen solas.
 

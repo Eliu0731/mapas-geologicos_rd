@@ -52,7 +52,7 @@ def _asegurar_archivo(ruta):
 
 
 def leer_capacidad(provincia, ruta=None):
-    """(clases, geom, ha_provincia). clases = lista de dict(k, color, desc, geom, ha, pct) con la capa recortada a la provincia, en orden I..VIII, lagos."""
+    """(clases, geom, km2_provincia). clases = lista de dict(k, color, desc, geom, km2, pct) con la capa recortada a la provincia, en orden I..VIII, lagos."""
     import warnings, geopandas as gpd, shapely
     warnings.filterwarnings("ignore", "GeoSeries.notna", UserWarning)
     ruta = _asegurar_archivo(ruta or ARCHIVO); geom = mg._geom_provincia(provincia)
@@ -61,36 +61,36 @@ def leer_capacidad(provincia, ruta=None):
     g.loc[g.CLAVE.astype(str).str.upper().str.startswith("LAGO"), "k"] = "L"
     g["geometry"] = shapely.make_valid(g.geometry.values); g["geometry"] = g.geometry.intersection(geom)
     g = g[~g.geometry.is_empty & g.geometry.notna()]
-    ha_prov = geom.area / 1e4; clases = []
+    km2_prov = geom.area / 1e6; clases = []
     for k in CLASES:
         if k == "S": continue
         sub = g[g.k == k]
         if sub.empty: continue
-        gg = sub.geometry.union_all(); ha = gg.area / 1e4
-        if ha > 0: clases.append(dict(k=k, color=CLASES[k][0], desc=CLASES[k][1], geom=gg, ha=ha, pct=100 * ha / ha_prov))
+        gg = sub.geometry.union_all(); km2 = gg.area / 1e6
+        if km2 > 0: clases.append(dict(k=k, color=CLASES[k][0], desc=CLASES[k][1], geom=gg, km2=km2, pct=100 * km2 / km2_prov))
     if not clases: raise SystemExit(f"La capa de capacidad productiva no cubre «{provincia}».")
-    return clases, geom, ha_prov
+    return clases, geom, km2_prov
 
 
 def huella_por_clase(clases, geom, carpeta_datos, etiqueta):
     """Edificios de la provincia repartidos por clase de suelo (por el centroide). Devuelve dict o None si no hay datos de edificios.
-    dict(filas={k: (n_edificios, ha_huella)}, n, ha, fuente)."""
+    dict(filas={k: (n_edificios, km2_huella)}, n, km2, fuente)."""
     import shapely
     polis, fuente = cg.edificios(geom, carpeta_datos, etiqueta)
     if not polis: return None
     arr = np.array(polis, dtype=object); cen = shapely.centroid(arr); cx, cy = shapely.get_x(cen), shapely.get_y(cen)
     dentro = shapely.contains_xy(geom, cx, cy); arr, cx, cy = arr[dentro], cx[dentro], cy[dentro]
     if not len(arr): return None
-    area = shapely.area(arr) / 1e4                                                      # ha de huella de cada edificio
+    area = shapely.area(arr) / 1e6                                                      # km² de huella de cada edificio
     libre = np.ones(len(arr), bool); filas = {}
     for c in clases:
         m = shapely.contains_xy(c["geom"], cx, cy) & libre
         filas[c["k"]] = (int(m.sum()), float(area[m].sum())); libre &= ~m
     if libre.any(): filas["S"] = (int(libre.sum()), float(area[libre].sum()))
-    return dict(filas=filas, n=int(len(arr)), ha=float(area.sum()), fuente=fuente)
+    return dict(filas=filas, n=int(len(arr)), km2=float(area.sum()), fuente=fuente)
 
 
-def _grafico(fig, rect, clases, huella, ha_prov, nota_fuente):
+def _grafico(fig, rect, clases, huella, km2_prov, nota_fuente):
     """Barras emparejadas por clase: % del área de la provincia (gris) frente a % de la huella edificada (color de la clase)."""
     ax = fig.add_axes(rect, facecolor="none")
     for s_ in ("top", "right", "left"): ax.spines[s_].set_visible(False)
@@ -101,23 +101,23 @@ def _grafico(fig, rect, clases, huella, ha_prov, nota_fuente):
         ax.set_xticks([]); ax.set_yticks([]); ax.spines["bottom"].set_visible(False)
         ax.text(0.5, 0.5, "Sin datos de edificios\n(no hubo conexión con Overture Maps / OpenStreetMap)", ha="center", va="center", transform=ax.transAxes, fontsize=9, color="#777")
         return ax
-    ha_sin = max(0.0, ha_prov - sum(c["ha"] for c in clases))
-    filas = [(c["k"], c["pct"], c["ha"]) for c in clases] + ([("S", 100 * ha_sin / ha_prov, ha_sin)] if "S" in huella["filas"] else [])
-    n = len(filas); tot_ha = huella["ha"] or 1.0; xmax = 1.0
-    for i, (k, pa, ha_cl) in enumerate(filas):
-        nn, hh = huella["filas"].get(k, (0, 0.0)); ph = 100 * hh / tot_ha; xmax = max(xmax, pa, ph)
+    km2_sin = max(0.0, km2_prov - sum(c["km2"] for c in clases))
+    filas = [(c["k"], c["pct"], c["km2"]) for c in clases] + ([("S", 100 * km2_sin / km2_prov, km2_sin)] if "S" in huella["filas"] else [])
+    n = len(filas); tot_km2 = huella["km2"] or 1.0; xmax = 1.0
+    for i, (k, pa, km2_cl) in enumerate(filas):
+        nn, hh = huella["filas"].get(k, (0, 0.0)); ph = 100 * hh / tot_km2; xmax = max(xmax, pa, ph)
         ax.barh(i - 0.2, pa, height=0.36, color="#c9c9c9", zorder=2)
         ax.barh(i + 0.2, ph, height=0.36, color=CLASES[k][0], edgecolor="#555", linewidth=0.4, zorder=2)
     ax.set_xlim(0, xmax * 1.85); ax.set_ylim(n - 0.4, -0.7); ax.set_yticks(range(n)); ax.set_yticklabels([_rotulo(f[0]).replace("Clase ", "").replace("Lagos y lagunas", "Lagos").replace("Sin clasificar", "s/c") for f in filas], fontweight="bold")
     paso = 5 if xmax <= 25 else 10 if xmax <= 60 else 20; ax.set_xticks(np.arange(0, xmax * 1.05 + 1e-9, paso)); ax.xaxis.set_major_formatter(lambda v, _: f"{v:.0f} %"); ax.grid(axis="x", color="#e6e6e6", lw=0.6, zorder=0); ax.set_axisbelow(True)
-    for i, (k, pa, ha_cl) in enumerate(filas):
-        nn, hh = huella["filas"].get(k, (0, 0.0)); ph = 100 * hh / tot_ha
-        ocup = (100 * hh / ha_cl) if ha_cl > 0 else float("nan")
+    for i, (k, pa, km2_cl) in enumerate(filas):
+        nn, hh = huella["filas"].get(k, (0, 0.0)); ph = 100 * hh / tot_km2
+        ocup = (100 * hh / km2_cl) if km2_cl > 0 else float("nan")
         ax.text(pa + xmax * 0.02, i - 0.2, f"{_num(pa, 1)} %", va="center", fontsize=7.2, color="#777")
         sub = f"{_num(nn)} edif." + (f" · {_num(ocup, 2)} % de la clase" if ocup == ocup else "")
-        ax.text(ph + xmax * 0.02, i + 0.2, f"{_num(ph, 1)} % · {_num(hh, 0 if hh >= 10 else 1)} ha", va="center", fontsize=7.8, color="#111", fontweight="bold")
+        ax.text(ph + xmax * 0.02, i + 0.2, f"{_num(ph, 1)} % · {_num(hh, 3 if hh < 0.1 else 2 if hh < 10 else 1 if hh < 100 else 0)} km²", va="center", fontsize=7.8, color="#111", fontweight="bold")
         ax.text(ph + xmax * 0.02, i + 0.47, sub, va="center", fontsize=6.4, color="#666")
-    ax.text(0, -0.2 / max(1, n) - 0.10, f"Total: {_num(huella['n'])} edificios · {_num(huella['ha'], 0)} ha de huella\n{nota_fuente}", transform=ax.transAxes, fontsize=7.4, color="#444", va="top", linespacing=1.3)
+    ax.text(0, -0.2 / max(1, n) - 0.10, f"Total: {_num(huella['n'])} edificios · {_num(huella['km2'], 1)} km² de huella\n{nota_fuente}", transform=ax.transAxes, fontsize=7.4, color="#444", va="top", linespacing=1.3)
     return ax
 
 
@@ -127,10 +127,10 @@ def exportar(clases, huella, salida):
     filas = []
     for c in clases:
         nn, hh = (huella["filas"].get(c["k"], (0, 0.0)) if huella else (None, None))
-        filas.append(dict(clase=_rotulo(c["k"]), descripcion=c["desc"], area_ha=round(c["ha"], 1), pct_area=round(c["pct"], 2),
-                          edificios=nn, huella_ha=None if hh is None else round(hh, 2),
-                          pct_huella=None if not huella or not huella["ha"] else round(100 * hh / huella["ha"], 2),
-                          pct_de_la_clase_edificado=None if hh is None or c["ha"] <= 0 else round(100 * hh / c["ha"], 3), geometry=c["geom"]))
+        filas.append(dict(clase=_rotulo(c["k"]), descripcion=c["desc"], area_km2=round(c["km2"], 2), pct_area=round(c["pct"], 2),
+                          edificios=nn, huella_km2=None if hh is None else round(hh, 3),
+                          pct_huella=None if not huella or not huella["km2"] else round(100 * hh / huella["km2"], 2),
+                          pct_de_la_clase_edificado=None if hh is None or c["km2"] <= 0 else round(100 * hh / c["km2"], 3), geometry=c["geom"]))
     gdf = gpd.GeoDataFrame(filas, crs=32619); base = os.path.splitext(salida)[0]
     gdf.to_file(base + ".gpkg", layer="capacidad_productiva", driver="GPKG"); pd.DataFrame(gdf.drop(columns="geometry")).to_csv(base + "_huella_por_clase.csv", index=False, encoding="utf-8-sig")
     return [base + ".gpkg", base + "_huella_por_clase.csv"]
@@ -149,10 +149,10 @@ def generar_capacidad(provincia, salida=None, carpeta_datos="datos_sgn", dpi=200
     from matplotlib.patches import Rectangle, PathPatch
     from matplotlib.path import Path
     plt.rcParams["font.family"] = mg._fuentes()
-    clases, geom, ha_prov = leer_capacidad(provincia, ruta_capacidad)
+    clases, geom, km2_prov = leer_capacidad(provincia, ruta_capacidad)
     nombre = mg._bonito(provincia); slug = mg._slug(provincia); salida = salida or f"mapa_{slug}_capacidad_productiva.png"
     huella = huella_por_clase(clases, geom, carpeta_datos, slug) if (grafico or exportar_datos) else None
-    ha_sin = max(0.0, ha_prov - sum(c["ha"] for c in clases)); pct_sin = 100 * ha_sin / ha_prov
+    km2_sin = max(0.0, km2_prov - sum(c["km2"] for c in clases)); pct_sin = 100 * km2_sin / km2_prov
     leyenda = [(c["color"], _rotulo(c["k"]), c["desc"], c["pct"]) for c in clases] + ([("#e3e3e3", "Sin clasificar", "Sin dato en la capa", pct_sin)] if pct_sin >= 0.5 else [])
     nfil = len(clases) + (1 if huella and "S" in huella["filas"] else 0)
     x0, y0, x1, y1 = geom.bounds; w, h0 = x1 - x0, y1 - y0; h = h0 * 1.10; y0 -= 0.10 * h0; asp = w / h
@@ -201,7 +201,7 @@ def generar_capacidad(provincia, salida=None, carpeta_datos="datos_sgn", dpi=200
     a.text(x1 - 0.03 * w, y1 + 0.012 * h0, "N", ha="center", va="bottom", fontsize=12, fontweight="bold", color="#222", clip_on=False)
     fig.text(0.5, 1 - 0.55 / FH, titulo if titulo else nombre, ha="center", va="center", fontsize=34, fontweight="bold", color="#111")
     fig.text(0.5, 1 - 1.15 / FH, subtitulo if subtitulo is not None else "Capacidad productiva de los suelos", ha="center", va="center", fontsize=15, color="#222")
-    fig.text(0.5, 1 - 1.55 / FH, subtitulo2 if subtitulo2 is not None else f"{_num(ha_prov)} ha · clases agrológicas I–VIII" + (f" · {_num(huella['n'])} edificios analizados" if huella else ""),
+    fig.text(0.5, 1 - 1.55 / FH, subtitulo2 if subtitulo2 is not None else f"{_num(km2_prov, 1)} km² · clases agrológicas I–VIII" + (f" · {_num(huella['n'])} edificios analizados" if huella else ""),
              ha="center", va="center", fontsize=10, color="#555")
     L_ax = fig.add_axes([0, 0, 1, 1], facecolor="none"); L_ax.axis("off"); L_ax.set_xlim(0, FW); L_ax.set_ylim(FH, 0)   # coordenadas en pulgadas, y hacia abajo
     yy = leg_top
@@ -213,7 +213,7 @@ def generar_capacidad(provincia, salida=None, carpeta_datos="datos_sgn", dpi=200
         L_ax.text(leg_x + leg_w, yy + 0.02, f"{_num(pc, 1)} %", fontsize=8.8, va="top", ha="right", color="#555")
         L_ax.text(leg_x + 0.46, yy + 0.19, "\n".join(ls), fontsize=7.4, va="top", color="#555", linespacing=1.2)
         yy += ah + sep
-    if grafico and gr: _grafico(fig, gr, clases, huella, ha_prov, f"Edificios: {huella['fuente']}; cada edificio se asigna por su centroide." if huella else "")
+    if grafico and gr: _grafico(fig, gr, clases, huella, km2_prov, f"Edificios: {huella['fuente']}; cada edificio se asigna por su centroide." if huella else "")
     pie_txt = pie if pie is not None else f"{autor} | Datos: {FUENTE_CAP}; edificios: Overture Maps/OpenStreetMap; límites provinciales del IGN."
     extra_f = [s_ for cond, s_ in ((pueblos or picos or montanas, "poblados/cimas: GeoNames"), (rios, "ríos: OpenStreetMap"), (relieve, "relieve: " + ("DEM propio" if dem else "Copernicus GLO-30"))) if cond]
     if extra_f: pie_txt += " Además: " + ", ".join(extra_f) + "."
