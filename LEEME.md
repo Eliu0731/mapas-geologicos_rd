@@ -77,3 +77,9 @@ En Python: `import mapa_capacidad as mcap; mcap.generar_capacidad("La Vega", pue
 El mapa 3D (Blender) ya no es solo fondo blanco. En el panel, el selector **"Fondo (solo 3D)"** (pestaña Generar, solo visible con tipo "Mapa 3D") ofrece: `blanco`, `crema`, `gris claro`, `azul grisáceo`, `pizarra`, `negro`. El texto y los bordes de la leyenda se ajustan solos (claros sobre fondo oscuro, oscuros sobre fondo claro), y una unidad con color muy parecido al fondo recibe un borde de contraste automático.
 
 Programáticamente: `generar_geologia(provincia, fondo="pizarra")` (o una tupla `(r, g, b)` propia). Línea de comandos: `python mapa_geologia.py "La Vega" --3d --fondo pizarra` (o `--fondo 40,40,40`).
+
+## GPU en Colab (9-dic-2026)
+- **Mapa 3D:** Blender Cycles usa la GPU (OptiX o CUDA) y, con OptiX, también limpia el ruido en la GPU.
+- **Mapa plano (capacidad productiva con relieve):** el sombreado del DEM se calcula en la GPU con CuPy (`gpu=True` en `generar_capacidad`, `--gpu` en terminal). CuPy se instala solo la primera vez si hay GPU. Si no hay GPU, no se puede instalar CuPy o algo falla, se calcula en CPU con el mismo resultado.
+- **Panel:** detecta la GPU al abrirse y lo dice debajo del selector («GPU detectada: Tesla T4» o cómo activarla). La casilla «Usar GPU si hay» vale para los dos modos.
+- Lo que no usa GPU: descargas, edificios, rasterio (reproyección del DEM) y el dibujo con matplotlib. Por eso en el mapa plano la mejora es pequeña; el 3D es donde la GPU marca la diferencia.

@@ -6,6 +6,7 @@
 import os, time, traceback
 from mapa_geologia import (provincias, generar_plano, generar_geologia, instalar_blender, armar_creditos, CREDITOS_BASE, _slug)
 from mapa_blender import FONDOS
+import gpu as gpu_mod
 import mapa_capacidad as mcap
 
 CALIDAD_PLANO = {"borrador (110 dpi)": 110, "buena (200 dpi)": 200, "impresión (300 dpi)": 300}
@@ -40,7 +41,7 @@ def generar_una(provincia, tipo, calidad, creditos, titulo=None, subtitulo=None,
         pie = armar_creditos("plano", elaboracion=c["elaboracion"], inspirado=c["inspirado"], limites=c["limites"], personalizado=c["personalizado"], datos=mcap.FUENTE_CAP + "; edificios: Overture Maps/OpenStreetMap", nota="")
         mcap.generar_capacidad(provincia, salida=sal, carpeta_datos=carpeta_datos, dpi=CALIDAD_PLANO[calidad], autor=c["elaboracion"], pie=pie, titulo=titulo or None, subtitulo=subtitulo, subtitulo2=subtitulo2,
                                pueblos=pueblos, picos=picos, montanas=montanas, rios=rios, construida=construida,
-                               relieve=relieve, transparencia=transparencia, exageracion=exageracion)
+                               relieve=relieve, transparencia=transparencia, exageracion=exageracion, gpu=gpu)
         P(1.0, "Listo"); return [sal, sal.replace(".png", ".gpkg"), sal.replace(".png", "_huella_por_clase.csv")]
     if tipo == "plano":
         P(0.1, "Leyendo el plano del SGN y dibujando…")
@@ -58,7 +59,7 @@ def generar_una(provincia, tipo, calidad, creditos, titulo=None, subtitulo=None,
 def mostrar(carpeta="salidas_geologia"):
     import ipywidgets as W
     from IPython.display import display, Image as IPImage, HTML, clear_output
-    estado = dict(blender=None, gpu=None)
+    estado = dict(blender=None, gpu=gpu_mod.hay_gpu())               # la GPU se detecta al abrir el panel (sirve para el 3D y para el relieve del mapa plano)
     ancho = W.Layout(width="620px"); est = {"description_width": "170px"}
 
     # ---------------- panel de créditos ----------------
@@ -94,7 +95,9 @@ def mostrar(carpeta="salidas_geologia"):
     t_sub = W.Text(value="Mapa geológico", description="Subtítulo", placeholder="vacío = sin subtítulo", layout=W.Layout(width="520px"), style={"description_width": "110px"})
     t_sub2 = W.Text(value="", description="Subtítulo 2", placeholder="vacío = el predeterminado (escala / unidades)", layout=W.Layout(width="520px"), style={"description_width": "110px"})
     cb_sub2 = W.Checkbox(value=False, description="Sin subtítulo 2", indent=False)
-    cb_gpu = W.Checkbox(value=True, description="Usar GPU si hay (solo 3D)", indent=False)
+    cb_gpu = W.Checkbox(value=True, description="Usar GPU si hay (3D y relieve del mapa plano)", indent=False)
+    _g = gpu_mod.nombre_gpu()
+    html_gpu = W.HTML(value=(f"<span style='font:12px sans-serif;color:#2a7'>GPU detectada: {_g}</span>" if _g else "<span style='font:12px sans-serif;color:#a60'>Sin GPU en esta sesión (Entorno de ejecución → Cambiar tipo de entorno → GPU T4): el 3D y el relieve irán por CPU, más lento.</span>"))
     cb_desc = W.Checkbox(value=True, description="Descargar al terminar", indent=False)
     cb_pueblos = W.Checkbox(value=False, description="Pueblos", indent=False)
     cb_picos = W.Checkbox(value=False, description="Picos", indent=False)
@@ -151,7 +154,6 @@ def mostrar(carpeta="salidas_geologia"):
             try:
                 if tipo == "3d" and estado["blender"] is None:
                     print("Instalando Blender (una sola vez por sesión, ≈1 min)…"); estado["blender"] = instalar_blender()
-                    import subprocess; estado["gpu"] = subprocess.run("nvidia-smi -L", shell=True, capture_output=True, text=True).returncode == 0
                 nom_tipo = dict(plano="plano", capacidad="capacidad productiva")  .get(tipo, "3D"); print(f"Generando {prov} ({nom_tipo}, {cal})…")
                 arch = generar_una(prov, tipo, cal, valores(), progreso=prog, titulo=t_tit.value.strip() or None, subtitulo=t_sub.value, subtitulo2=("" if cb_sub2.value else (t_sub2.value or None)), blender=estado["blender"], gpu=bool(cb_gpu.value and estado["gpu"]), carpeta=carpeta,
                                     pueblos=(6 if cb_pueblos.value else 0), picos=(4 if cb_picos.value else 0), montanas=(3 if cb_montanas.value else 0), rios=cb_rios.value, construida=cb_construida.value, fondo=dd_fondo.value,
@@ -175,7 +177,7 @@ def mostrar(carpeta="salidas_geologia"):
                 descargar(arch)
     b_redesc.on_click(redescargar); refrescar_hist()
     panel_gen = W.VBox([W.HTML("<h3>Generar un mapa</h3><div style='font:12px sans-serif;color:#555'>Elige provincia, tipo y calidad y pulsa <b>Generar mapa</b>. Puedes cambiar de provincia y repetir tantas veces como quieras.</div>"),
-                        dd_prov, tb_tipo, dd_cal, t_tit, t_sub, W.HBox([t_sub2, cb_sub2]), W.HBox([cb_gpu, cb_desc]),
+                        dd_prov, tb_tipo, dd_cal, t_tit, t_sub, W.HBox([t_sub2, cb_sub2]), W.HBox([cb_gpu, cb_desc]), html_gpu,
                         capas_lbl, capas_fila, relieve_caja, dd_fondo,
                         b_gen, barra, etq, out, W.HBox([hist, b_redesc])])
     tabs = W.Tab(children=[panel_gen, panel_cred]); tabs.set_title(0, "Generar"); tabs.set_title(1, "Créditos")

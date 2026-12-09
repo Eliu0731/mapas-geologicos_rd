@@ -10,6 +10,7 @@ import io, os, csv, math, pickle, zipfile
 import numpy as np
 import httpx
 from pyproj import Transformer
+import gpu as gpu_mod
 
 UTM = 32619
 OVERPASS = ["https://overpass-api.de/api/interpreter", "https://maps.mail.ru/osm/tools/overpass/api/interpreter",
@@ -258,10 +259,10 @@ def dibujar_rotulos(a, geom, carpeta_datos, ancho_mapa, n_pueblos=0, n_picos=0, 
 
 
 # ------------------------------------------------------------------ relieve sombreado (DEM) para poner debajo de un mapa
-def relieve(geom, carpeta_datos, etiqueta, dem=None, exageracion=2.0, ancho=2400, azimut=315.0, altura=40.0):
+def relieve(geom, carpeta_datos, etiqueta, dem=None, exageracion=2.0, ancho=2400, azimut=315.0, altura=40.0, gpu=False):
     """Relieve sombreado (gris) del recuadro de `geom` (EPSG:32619), recortado a la provincia. Devuelve (rgba float32 (alto, ancho, 4), x0, y1, cs) o None.
     DEM: Copernicus GLO-30 (se baja por mosaicos de 1°, ~30 MB c/u, y se cachea en `carpeta_datos/copernicus`) o, con `dem="ruta*.tif"`
-    (varios separados por «;»), tus propios GeoTIFF. exageracion = exageración vertical (1 = real; 2–3 se ve mejor en provincias llanas)."""
+    (varios separados por «;»), tus propios GeoTIFF. exageracion = exageración vertical (1 = real; 2–3 se ve mejor en provincias llanas). gpu=True calcula el sombreado en la GPU (CuPy) si hay; si no, en CPU."""
     try:
         import glob
         import rasterio
@@ -299,14 +300,21 @@ def relieve(geom, carpeta_datos, etiqueta, dem=None, exageracion=2.0, ancho=2400
                 reproject(rasterio.band(s, 1), tmp, dst_transform=tr, dst_crs=f"EPSG:{UTM}", resampling=Resampling.bilinear, dst_nodata=np.nan)
                 mk = np.isnan(z) & ~np.isnan(tmp); z[mk] = tmp[mk]
         z = np.nan_to_num(z, nan=0.0) * float(exageracion)
-        gy, gx = np.gradient(z, cs); gn = -gy                                           # filas hacia abajo -> derivada hacia el norte
         az, al = math.radians(azimut), math.radians(altura)
-        nz = 1.0 / np.sqrt(gx ** 2 + gn ** 2 + 1.0)
-        hs = (-gx * math.cos(al) * math.sin(az) - gn * math.cos(al) * math.cos(az) + math.sin(al)) * nz
-        gris = np.clip(hs / math.sin(al), 0, 1.25) / 1.25                              # terreno llano ≈ 0,8
+
+        def _sombrear(xp, zz):
+            gy, gx = xp.gradient(zz, cs); gn = -gy                                      # filas hacia abajo -> derivada hacia el norte
+            nz = 1.0 / xp.sqrt(gx ** 2 + gn ** 2 + 1.0)
+            hs = (-gx * math.cos(al) * math.sin(az) - gn * math.cos(al) * math.cos(az) + math.sin(al)) * nz
+            return xp.clip(hs / math.sin(al), 0, 1.25) / 1.25                           # terreno llano ≈ 0,8
+        xp, disp = gpu_mod.modulo(gpu)
+        try:
+            gris = gpu_mod.a_numpy(_sombrear(xp, xp.asarray(z)))
+        except Exception as e:                                                          # cualquier fallo de la GPU: se rehace en CPU
+            print("  (relieve: falló la GPU, se calcula en CPU:", repr(e)[:90], ")"); gris = _sombrear(np, z); disp = "CPU"
         dentro = rasterize([(geom, 1)], out_shape=(Hp, Wp), transform=tr, dtype=np.uint8, all_touched=True).astype(bool)
         rgba = np.zeros((Hp, Wp, 4), np.float32); rgba[..., :3] = gris[..., None]; rgba[..., 3] = dentro
-        print(f"  relieve: {len(archivos)} mosaico(s) DEM, {cs:.0f} m/px")
+        print(f"  relieve: {len(archivos)} mosaico(s) DEM, {cs:.0f} m/px · sombreado en {disp}")
         return rgba, x0, ytop, cs
     except Exception as e:
         print("  (relieve no disponible:", repr(e)[:140], ")"); return None

@@ -138,7 +138,7 @@ def exportar(clases, huella, salida):
 
 def generar_capacidad(provincia, salida=None, carpeta_datos="datos_sgn", dpi=200, autor="Elaborado por Claude", fondo="#ffffff", pie=None, titulo=None, subtitulo=None, subtitulo2=None,
                       pueblos=0, picos=0, montanas=0, rios=False, construida=False, grafico=True, exportar_datos=True, ruta_capacidad=None,
-                      relieve=False, transparencia=None, exageracion=2.0, dem=None):
+                      relieve=False, transparencia=None, exageracion=2.0, dem=None, gpu=False):
     """Mapa de capacidad productiva de la provincia (PNG) con leyenda por clase y, si grafico=True, el gráfico de huella edificada por clase.
     Capas opcionales como en generar_plano: pueblos=n, picos=n, montanas=n, rios=True, construida=True (mancha de edificios sobre el mapa).
     relieve=True pone un relieve sombreado (Copernicus GLO-30, o `dem="ruta*.tif"`) bajo la capa de capacidad; exageracion = exageración vertical.
@@ -181,7 +181,7 @@ def generar_capacidad(provincia, salida=None, carpeta_datos="datos_sgn", dpi=200
             a.add_patch(PathPatch(Path(verts, codes), **kw))
     parches(geom.buffer(0), facecolor="#e3e3e3", edgecolor="none", zorder=1)
     if relieve:
-        rl = cg.relieve(geom, carpeta_datos, slug, dem=dem, exageracion=exageracion)
+        rl = cg.relieve(geom, carpeta_datos, slug, dem=dem, exageracion=exageracion, gpu=gpu)
         if rl is not None:
             im, rx0, ry1, rcs = rl
             a.imshow(im, extent=(rx0, rx0 + im.shape[1] * rcs, ry1 - im.shape[0] * rcs, ry1), origin="upper", zorder=1.5, interpolation="bilinear")
@@ -230,11 +230,11 @@ if __name__ == "__main__":
     ap = argparse.ArgumentParser(description="Mapa de capacidad productiva por provincia + gráfico de huella edificada por clase de suelo")
     ap.add_argument("provincia"); ap.add_argument("--salida"); ap.add_argument("--dpi", type=int, default=200)
     ap.add_argument("--pueblos", type=int, default=0, help="n.º de poblados"); ap.add_argument("--picos", type=int, default=0); ap.add_argument("--montanas", type=int, default=0)
-    ap.add_argument("--rios", action="store_true"); ap.add_argument("--construida", action="store_true", help="dibuja la mancha de edificios sobre el mapa")
+    ap.add_argument("--gpu", action="store_true", help="calcula el relieve sombreado en la GPU (CuPy) si hay"); ap.add_argument("--rios", action="store_true"); ap.add_argument("--construida", action="store_true", help="dibuja la mancha de edificios sobre el mapa")
     ap.add_argument("--relieve", action="store_true", help="relieve sombreado (DEM) bajo la capa"); ap.add_argument("--transparencia", type=float, help="%% de transparencia de la capa (0-90)")
     ap.add_argument("--exageracion", type=float, default=2.0); ap.add_argument("--dem", help="GeoTIFF propio (varios con «;»)")
     ap.add_argument("--sin-grafico", action="store_true"); ap.add_argument("--datos", default="datos_sgn"); ap.add_argument("--capacidad", help="ruta de capacidad_productiva.gpkg")
     a_ = ap.parse_args()
     generar_capacidad(a_.provincia, salida=a_.salida, carpeta_datos=a_.datos, dpi=a_.dpi, pueblos=a_.pueblos, picos=a_.picos, montanas=a_.montanas, rios=a_.rios,
-                      construida=a_.construida, grafico=not a_.sin_grafico, ruta_capacidad=a_.capacidad,
+                      construida=a_.construida, grafico=not a_.sin_grafico, ruta_capacidad=a_.capacidad, gpu=a_.gpu,
                       relieve=a_.relieve, transparencia=a_.transparencia, exageracion=a_.exageracion, dem=a_.dem)

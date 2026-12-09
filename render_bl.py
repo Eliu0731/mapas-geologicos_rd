@@ -57,7 +57,11 @@ if P.get("gpu"):                                            # Colab con GPU: Opt
                 gp = [d for d in pr.devices if d.type == tipo]
                 if gp:
                     for d in pr.devices: d.use = d.type == tipo
-                    sc.cycles.device = "GPU"; print("GPU:", tipo, [d.name for d in gp]); break
+                    sc.cycles.device = "GPU"; print("GPU:", tipo, [d.name for d in gp])
+                    if tipo == "OPTIX":                                         # con OptiX, el ruido también se limpia en la GPU
+                        try: sc.cycles.denoiser = "OPTIX"
+                        except Exception: pass
+                    break
             except Exception: pass
     except Exception as ex: print("sin GPU:", ex)
 sc.render.film_transparent = True
