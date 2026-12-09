@@ -176,10 +176,10 @@ def _edificios_osm(w, s, e, n):
     return polis, "OpenStreetMap (Overpass)"
 
 
-def construida(geom, carpeta_datos, etiqueta, ancho=2200):
-    """Máscara booleana (alto, ancho) de la huella de edificios sobre el recuadro de `geom` (EPSG:32619), más (x0, y1, cs) para
-    dibujarla con imshow. Vacía si no hay datos."""
-    cs = Wp = Hp = None
+def edificios(geom, carpeta_datos, etiqueta):
+    """Edificios (lista de polígonos shapely en EPSG:32619, solo los de el recuadro de `geom`) y el nombre de la fuente.
+    Overture Maps y, si falla, OpenStreetMap. Se cachea por provincia en `carpeta_datos`. Devuelve ([], None) si no hay datos."""
+    import shapely
     try:
         cache = os.path.join(carpeta_datos, f"edificios_{etiqueta}.pkl".replace(" ", "_"))
         if os.path.exists(cache):
@@ -191,21 +191,67 @@ def construida(geom, carpeta_datos, etiqueta, ancho=2200):
             try: polis, fuente = _edificios_overture(w, s, e, n)
             except Exception as ex:
                 print(f"    (Overture no disponible: {repr(ex)[:90]}; pruebo OpenStreetMap)"); polis, fuente = _edificios_osm(w, s, e, n)
-                import shapely
-                Ti = Transformer.from_crs(4326, UTM, always_xy=True)
-                polis = [shapely.transform(p, lambda c: np.column_stack(Ti.transform(c[:, 0], c[:, 1]))) for p in polis]
             os.makedirs(carpeta_datos, exist_ok=True); pickle.dump((polis, fuente), open(cache, "wb"))
-        if not polis: print("  (huella construida: no hay edificios en esta provincia)"); return None
-        if max(abs(p.bounds[0]) for p in polis[:50]) <= 180:                          # viene en lon/lat (Overture): reproyectar a UTM
-            import shapely
+        if not len(polis): return [], None
+        if abs(polis[0].bounds[0]) <= 180:                                            # vienen en lon/lat: reproyectar a UTM de una vez (vectorizado)
             Ti = Transformer.from_crs(4326, UTM, always_xy=True)
-            polis = [shapely.transform(p, lambda c: np.column_stack(Ti.transform(c[:, 0], c[:, 1]))) for p in polis]
+            polis = list(shapely.transform(np.array(polis, dtype=object), lambda c: np.column_stack(Ti.transform(c[:, 0], c[:, 1]))))
+        return polis, fuente
+    except Exception as e:
+        print("  (edificios no disponibles:", repr(e)[:140], ")"); return [], None
+
+
+def construida(geom, carpeta_datos, etiqueta, ancho=2200):
+    """Máscara booleana (alto, ancho) de la huella de edificios sobre el recuadro de `geom` (EPSG:32619), más (x0, y1, cs) para
+    dibujarla con imshow. None si no hay datos."""
+    try:
+        polis, fuente = edificios(geom, carpeta_datos, etiqueta)
+        if not polis: print("  (huella construida: no hay edificios en esta provincia)"); return None
         from rasterio.features import rasterize
         from rasterio.transform import from_origin
         x0, y0, x1, y1 = geom.bounds; cs = (x1 - x0) / ancho; Wp = ancho; Hp = max(1, int(round((y1 - y0) / cs)))
         tr = from_origin(x0, y1, cs, cs)
         mask = rasterize([(p, 1) for p in polis if p.is_valid and not p.is_empty], out_shape=(Hp, Wp), transform=tr, dtype=np.uint8, all_touched=True)
+        dentro = rasterize([(geom, 1)], out_shape=(Hp, Wp), transform=tr, dtype=np.uint8, all_touched=True)      # solo lo que cae dentro de la provincia
+        mask = mask & dentro
         print(f"  huella construida: {len(polis)} edificios · {fuente}")
         return (mask.astype(bool), x0, y1, cs)
     except Exception as e:
         print("  (huella construida no disponible:", repr(e)[:140], ")"); return None
+
+
+# ------------------------------------------------------------------ dibujo sobre un eje de matplotlib (lo comparten los mapas plano y de capacidad)
+def dibujar_base(a, geom, carpeta_datos, etiqueta, construida_on=False, rios_on=False, z_construida=2.5, z_rios=3):
+    """Huella construida (mancha gris) y ríos: van bajo el límite provincial."""
+    if construida_on:
+        try:
+            m = construida(geom, carpeta_datos, etiqueta)
+            if m is not None:
+                mk, mx0, my1, mcs = m
+                rgba = np.zeros((*mk.shape, 4), np.float32); rgba[..., :3] = 0.12; rgba[..., 3] = np.where(mk, 0.55, 0.0)
+                a.imshow(rgba, extent=(mx0, mx0 + mk.shape[1] * mcs, my1 - mk.shape[0] * mcs, my1), origin="upper", zorder=z_construida, interpolation="nearest")
+        except Exception as e:
+            print("  (huella construida: no se pudo dibujar:", repr(e)[:90], ")")
+    if rios_on:
+        try:
+            for ln in rios(geom, carpeta_datos, etiqueta):
+                a.plot(ln[:, 0], ln[:, 1], color="#1c5a8c", lw=1.1, zorder=z_rios, solid_capstyle="round")
+        except Exception as e:
+            print("  (ríos: no se pudieron dibujar:", repr(e)[:90], ")")
+
+
+def dibujar_rotulos(a, geom, carpeta_datos, ancho_mapa, n_pueblos=0, n_picos=0, n_montanas=0, z=7):
+    """Pueblos, montañas y picos (con halo blanco): van sobre el límite provincial."""
+    import matplotlib.patheffects as pe
+    halo = [pe.withStroke(linewidth=2.6, foreground="white")]; w = ancho_mapa
+    if n_pueblos:
+        for nom, pob, x, y in pueblos(geom, carpeta_datos, n_pueblos):
+            a.plot(x, y, "o", ms=4.2, mfc="#222", mec="white", mew=0.6, zorder=z)
+            a.text(x + 0.010 * w, y, nom.upper(), fontsize=7.6, fontweight="bold", color="#111", va="center", zorder=z, path_effects=halo)
+    if n_montanas:
+        for nom, x, y in montanas(geom, carpeta_datos, n_montanas):
+            a.text(x, y, nom, fontsize=8.2, style="italic", color="#3a3a3a", ha="center", va="center", zorder=z, path_effects=halo)
+    if n_picos:
+        for nom, alt, x, y in cimas(geom, carpeta_datos, n_picos):
+            a.plot(x, y, "^", ms=6.5, mfc="#222", mec="white", mew=0.7, zorder=z)
+            a.text(x + 0.010 * w, y, f"{nom}\n{alt} m" if alt else nom, fontsize=7.2, color="#111", va="center", zorder=z, path_effects=halo, linespacing=1.15)

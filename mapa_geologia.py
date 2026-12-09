@@ -148,38 +148,9 @@ def generar_plano(provincia, salida=None, carpeta_datos="datos_sgn", dpi=200, gp
     for u in uni:
         g = u["geom"].intersection(geom)
         if not g.is_empty: parches(g, facecolor=u["color"], edgecolor=(1, 1, 1, 0.55), lw=0.35, zorder=2)
-    # ---- capas opcionales: huella construida y ríos (bajo el límite, sobre las unidades) ----
-    if construida:
-        try:
-            m = cg.construida(geom, carpeta_datos, _slug(provincia))
-            if m is not None:
-                mk, mx0, my1, mcs = m
-                rgba = np.zeros((*mk.shape, 4), np.float32); rgba[..., :3] = 0.12; rgba[..., 3] = np.where(mk, 0.55, 0.0)
-                a.imshow(rgba, extent=(mx0, mx0 + mk.shape[1] * mcs, my1 - mk.shape[0] * mcs, my1), origin="upper", zorder=2.5, interpolation="nearest")
-        except Exception as e:
-            print("  (huella construida: no se pudo dibujar:", repr(e)[:90], ")")
-    if rios:
-        try:
-            for ln in cg.rios(geom, carpeta_datos, _slug(provincia)):
-                a.plot(ln[:, 0], ln[:, 1], color="#1c5a8c", lw=1.1, zorder=3, solid_capstyle="round")
-        except Exception as e:
-            print("  (ríos: no se pudieron dibujar:", repr(e)[:90], ")")
+    cg.dibujar_base(a, geom, carpeta_datos, _slug(provincia), construida_on=construida, rios_on=rios)   # huella construida y ríos, bajo el límite
     parches(geom.buffer(0), facecolor="none", edgecolor="#222", lw=1.0, zorder=5)
-    # ---- capas opcionales: pueblos, picos y montañas (sobre el límite) ----
-    import matplotlib.patheffects as pe
-    halo = [pe.withStroke(linewidth=2.6, foreground="white")]
-    if pueblos:
-        for nom, pob, x, y in cg.pueblos(geom, carpeta_datos, pueblos):
-            a.plot(x, y, "o", ms=4.2, mfc="#222", mec="white", mew=0.6, zorder=7)
-            a.text(x + 0.010 * w, y, nom.upper(), fontsize=7.6, fontweight="bold", color="#111", va="center", zorder=7, path_effects=halo)
-    if montanas:
-        for nom, x, y in cg.montanas(geom, carpeta_datos, montanas):
-            a.text(x, y, nom, fontsize=8.2, style="italic", color="#3a3a3a", ha="center", va="center", zorder=7, path_effects=halo)
-    if picos:
-        for nom, alt, x, y in cg.cimas(geom, carpeta_datos, picos):
-            a.plot(x, y, "^", ms=6.5, mfc="#222", mec="white", mew=0.7, zorder=7)
-            etq_pico = f"{nom}\n{alt} m" if alt else nom
-            a.text(x + 0.010 * w, y, etq_pico, fontsize=7.2, color="#111", va="center", zorder=7, path_effects=halo, linespacing=1.15)
+    cg.dibujar_rotulos(a, geom, carpeta_datos, w, pueblos, picos, montanas)                             # pueblos, montañas y picos, sobre el límite
     # barra de escala y norte
     for L in (5, 10, 20, 25, 50, 100):
         if L * 1000 >= w * 0.18: break

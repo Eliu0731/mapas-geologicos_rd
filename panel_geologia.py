@@ -6,6 +6,7 @@
 import os, time, traceback
 from mapa_geologia import (provincias, generar_plano, generar_geologia, instalar_blender, armar_creditos, CREDITOS_BASE, _slug)
 from mapa_blender import FONDOS
+import mapa_capacidad as mcap
 
 CALIDAD_PLANO = {"borrador (110 dpi)": 110, "buena (200 dpi)": 200, "impresión (300 dpi)": 300}
 CALIDAD_3D = {"borrador (1200 px, 8 muestras)": (1200, 8), "buena (2000 px, 16 muestras)": (2000, 16), "alta (3000 px, 32 muestras)": (3000, 32)}
@@ -24,12 +25,20 @@ CAMPOS = [  # (clave, etiqueta, ayuda)
 def generar_una(provincia, tipo, calidad, creditos, titulo=None, subtitulo=None, subtitulo2=None, progreso=None, blender=None, gpu=False, carpeta="salidas_geologia", carpeta_datos="datos_sgn",
                 pueblos=0, picos=0, montanas=0, rios=False, construida=False, fondo="blanco"):
     """Genera UN mapa y devuelve la lista de archivos creados. `creditos` = dict con las claves de CREDITOS_BASE.
-    pueblos/picos/montanas/rios/construida: capas opcionales, solo para el mapa plano (el 3D no las admite todavía).
+    tipo: "plano" (geología), "capacidad" (capacidad productiva + gráfico de huella edificada por clase de suelo) o "3d" (geología en Blender).
+    pueblos/picos/montanas/rios/construida: capas opcionales, solo para los mapas planos (geología y capacidad; el 3D no las admite todavía).
     fondo: solo para el mapa 3D (nombre de mapa_blender.FONDOS o tupla (r,g,b))."""
     P = progreso or (lambda f, t="": None)
     os.makedirs(carpeta, exist_ok=True); c = dict(CREDITOS_BASE); c.update(creditos or {})
     kw = lambda t: dict(elaboracion=c["elaboracion"], inspirado=c["inspirado"], limites=c["limites"], render=c["render"], personalizado=c["personalizado"],
                         datos=c["datos_plano" if t == "plano" else "datos_3d"], nota=c["nota_plano" if t == "plano" else "nota_3d"])
+    if tipo == "capacidad":
+        P(0.1, "Leyendo la capa de capacidad productiva y los edificios…")
+        sal = os.path.join(carpeta, f"mapa_{_slug(provincia)}_capacidad_productiva.png")
+        pie = armar_creditos("plano", elaboracion=c["elaboracion"], inspirado=c["inspirado"], limites=c["limites"], personalizado=c["personalizado"], datos=mcap.FUENTE_CAP + "; edificios: Overture Maps/OpenStreetMap", nota="")
+        mcap.generar_capacidad(provincia, salida=sal, carpeta_datos=carpeta_datos, dpi=CALIDAD_PLANO[calidad], autor=c["elaboracion"], pie=pie, titulo=titulo or None, subtitulo=subtitulo, subtitulo2=subtitulo2,
+                               pueblos=pueblos, picos=picos, montanas=montanas, rios=rios, construida=construida)
+        P(1.0, "Listo"); return [sal, sal.replace(".png", ".gpkg"), sal.replace(".png", "_huella_por_clase.csv")]
     if tipo == "plano":
         P(0.1, "Leyendo el plano del SGN y dibujando…")
         sal = os.path.join(carpeta, f"mapa_{_slug(provincia)}_geologia.png")
@@ -76,7 +85,7 @@ def mostrar(carpeta="salidas_geologia"):
 
     # ---------------- panel de generación ----------------
     dd_prov = W.Dropdown(options=provincias(), description="Provincia", layout=W.Layout(width="420px"), style={"description_width": "110px"})
-    tb_tipo = W.ToggleButtons(options=[("Mapa plano (rápido) + GeoPackage", "plano"), ("Mapa 3D (Blender)", "3d")], description="Tipo", style={"description_width": "110px", "button_width": "230px"})
+    tb_tipo = W.ToggleButtons(options=[("Geología plano + GeoPackage", "plano"), ("Capacidad productiva + huella", "capacidad"), ("Geología 3D (Blender)", "3d")], description="Tipo", style={"description_width": "110px", "button_width": "220px"})
     dd_cal = W.Dropdown(options=list(CALIDAD_PLANO), value="buena (200 dpi)", description="Calidad", layout=W.Layout(width="420px"), style={"description_width": "110px"})
     t_tit = W.Text(value="", description="Título", placeholder="vacío = nombre de la provincia", layout=W.Layout(width="520px"), style={"description_width": "110px"})
     t_sub = W.Text(value="Mapa geológico", description="Subtítulo", placeholder="vacío = sin subtítulo", layout=W.Layout(width="520px"), style={"description_width": "110px"})
@@ -102,11 +111,14 @@ def mostrar(carpeta="salidas_geologia"):
     b_redesc = W.Button(description="Descargar", icon="download", layout=W.Layout(width="130px"))
 
     def cambia_tipo(_):
-        es_plano = tb_tipo.value == "plano"
+        es_plano = tb_tipo.value in ("plano", "capacidad")
         if es_plano: dd_cal.options = list(CALIDAD_PLANO); dd_cal.value = "buena (200 dpi)"
         else: dd_cal.options = list(CALIDAD_3D); dd_cal.value = "borrador (1200 px, 8 muestras)"
         capas_lbl.layout.display = capas_fila.layout.display = "" if es_plano else "none"
         dd_fondo.layout.display = "none" if es_plano else ""
+        t_sub.value = {"plano": "Mapa geológico", "capacidad": "Capacidad productiva de los suelos", "3d": "Mapa geológico"}[tb_tipo.value]
+        capas_lbl.value = ("<span style='font:12px sans-serif;color:#555'>Capas opcionales (se activan y desactivan; GeoNames / OpenStreetMap / Overture Maps)"
+                           + (" · «Huella construida» dibuja los edificios sobre el mapa; el gráfico de huella por clase siempre se calcula:" if tb_tipo.value == "capacidad" else " · solo mapa plano:") + "</span>")
     tb_tipo.observe(cambia_tipo, names="value"); cambia_tipo(None)
 
     def descargar(arch):
@@ -128,7 +140,7 @@ def mostrar(carpeta="salidas_geologia"):
                 if tipo == "3d" and estado["blender"] is None:
                     print("Instalando Blender (una sola vez por sesión, ≈1 min)…"); estado["blender"] = instalar_blender()
                     import subprocess; estado["gpu"] = subprocess.run("nvidia-smi -L", shell=True, capture_output=True, text=True).returncode == 0
-                print(f"Generando {prov} ({'3D' if tipo == '3d' else 'plano'}, {cal})…")
+                nom_tipo = dict(plano="plano", capacidad="capacidad productiva")  .get(tipo, "3D"); print(f"Generando {prov} ({nom_tipo}, {cal})…")
                 arch = generar_una(prov, tipo, cal, valores(), progreso=prog, titulo=t_tit.value.strip() or None, subtitulo=t_sub.value, subtitulo2=("" if cb_sub2.value else (t_sub2.value or None)), blender=estado["blender"], gpu=bool(cb_gpu.value and estado["gpu"]), carpeta=carpeta,
                                     pueblos=(6 if cb_pueblos.value else 0), picos=(4 if cb_picos.value else 0), montanas=(3 if cb_montanas.value else 0), rios=cb_rios.value, construida=cb_construida.value, fondo=dd_fondo.value)
                 from PIL import Image
