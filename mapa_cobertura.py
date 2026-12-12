@@ -217,7 +217,7 @@ def _pastel(img, cx, cy, R, pct, pal, S, F, titulo="% de cobertura", oscuro=Fals
         a1 = a0 + 360.0 * p / tot; d.pieslice(box, a0, a1, fill=tuple(pal[c]) + (255,), outline=borde, width=max(2, int(2 * S * SSs)))
         ang.append((a0 + a1) / 2 + 90.0); a0 = a1                      # ángulo medio desde las 12 h, en sentido horario
     patch = patch.resize((L, L), Image.LANCZOS); img.paste(patch, (int(cx - R - pad), int(cy - R - pad)), patch)
-    dr = ImageDraw.Draw(img); fb = F("Bold", 92); dr.text((cx - dr.textlength(titulo, font=fb) / 2, cy - R - 150 * S), titulo, font=fb, fill=(230, 230, 230) if oscuro else (15, 15, 15))
+    dr = ImageDraw.Draw(img); fb = F("Bold", 92); dr.text((cx - dr.textlength(titulo, font=fb) / 2, cy - R - (230 if any(p_ / tot < 0.07 for _, p_ in pct) else 150) * S), titulo, font=fb, fill=(230, 230, 230) if oscuro else (15, 15, 15))
     fmt = lambda p: f"{p:.0f}%" if p >= 10 else (f"{p:.1f}%" if p >= 1 else (f"{p:.2f}%" if p >= 0.01 else "<0.01%"))
     fi = F("Regular", 58); pos = lambda r, th: (cx + r * _m.sin(_m.radians(th)), cy - r * _m.cos(_m.radians(th)))
     fuera = []
@@ -227,12 +227,44 @@ def _pastel(img, cx, cy, R, pct, pal, S, F, titulo="% de cobertura", oscuro=Fals
             dr.text((x - dr.textlength(t, font=fi) / 2, y - 30 * S), t, font=fi, fill=col)
         else: fuera.append((c, p, th))
     col_linea, col_etq = ((150, 160, 180), (210, 215, 230)) if oscuro else ((70, 80, 110), (55, 65, 95))
-    for lado in (-1, 1):                                               # etiquetas pequeñas: columna a cada lado, sin solaparse
-        g = sorted([f for f in fuera if (_m.sin(_m.radians(f[2])) >= 0) == (lado > 0)], key=lambda f: pos(R, f[2])[1]); prev = -1e9
-        for c, p, th in g:
-            ex, ey = pos(R, th); ly = max(ey, prev + 74 * S); prev = ly; lx = cx + lado * (R + 150 * S); t = fmt(p)
-            dr.line([(ex, ey), (lx - lado * 20 * S, ly)], fill=col_linea, width=max(2, int(3 * S)))
+    sep = 70 * S                                                       # separación vertical mínima entre etiquetas pequeñas
+    lados = {-1: [f for f in fuera if f[2] > 180], 1: [f for f in fuera if f[2] <= 180]}
+    while len(lados[-1]) - len(lados[1]) > 1:                          # reparte: las más cercanas a las 12 h pasan al otro lado si un lado se llena
+        f = max(lados[-1], key=lambda f_: f_[2]); lados[-1].remove(f); lados[1].append(f)
+    while len(lados[1]) - len(lados[-1]) > 1:
+        f = min(lados[1], key=lambda f_: f_[2]); lados[1].remove(f); lados[-1].append(f)
+    def _dist_seg(p0, p1, q):                                          # distancia del punto q al segmento p0-p1
+        vx, vy = p1[0] - p0[0], p1[1] - p0[1]; L2 = vx * vx + vy * vy or 1.0
+        t = max(0.0, min(1.0, ((q[0] - p0[0]) * vx + (q[1] - p0[1]) * vy) / L2)); return _m.hypot(p0[0] + t * vx - q[0], p0[1] + t * vy - q[1])
+    ymin = cy - R - 20 * S                                             # por encima va el título del gráfico
+    for lado, g in lados.items():
+        if not g: continue
+        g = sorted(g, key=lambda f: pos(R, f[2])[1]); ys = []
+        prev = ymin - sep
+        for c, p, th in g:                                             # columna que baja desde la altura de la cima: nunca sube sobre el título
+            ys.append(max(pos(R, th)[1], prev + sep, ymin)); prev = ys[-1]
+        lx = cx + lado * (R + 150 * S)
+        for (c, p, th), ly in zip(g, ys):
+            ex, ey = pos(R, th); t = fmt(p); fin = (lx - lado * 20 * S, ly)
+            for k in (1.10, 1.18, 1.28, 1.40, 1.55):                    # codo radial: lo más cerca posible sin que el tramo hacia la etiqueta roce el pastel
+                kx, ky = pos(k * R, th)
+                if _dist_seg((kx, ky), fin, (cx, cy)) >= 1.04 * R: break
+            dr.line([(ex, ey), (kx, ky), fin], fill=col_linea, width=max(2, int(3 * S)), joint="curve")
             dr.text((lx if lado > 0 else lx - dr.textlength(t, font=fi), ly - 30 * S), t, font=fi, fill=col_etq)
+
+
+def _pastel_x_min(cx, R, S, F, pct=None):
+    """x más a la izquierda que ocupa el pastel con sus etiquetas externas (para que la leyenda no se meta en esa zona)."""
+    dr = ImageDraw.Draw(Image.new("RGB", (8, 8))); fi = F("Regular", 58); x = cx - R * 1.15
+    if pct is None: return x - 150 * S - dr.textlength("00.00%", font=fi)
+    tot = sum(p for _, p in pct)
+    if any(p / tot < 0.07 for _, p in pct):
+        a0 = 0.0
+        for _, p in pct:
+            a1 = a0 + 360.0 * p / tot
+            if p / tot < 0.07 and (a0 + a1) / 2 > 180: return x - (R + 150 * S - R * 1.15) - dr.textlength("00.00%", font=fi)   # hay etiquetas a la izquierda
+            a0 = a1
+    return x
 
 
 def generar(provincia, salida=None, trabajo="trabajo_cobertura", anio=2024, dem=None, autor="Elaborado por Claude",

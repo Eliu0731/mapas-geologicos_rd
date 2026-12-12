@@ -171,6 +171,17 @@ def _rasterizar_capa(capa, D):
     return lc, pal, nombres, {c: 1.0 for c in pal}, capa.get("textos", {})
 
 
+
+def _ajustar(dr, texto, F, tam, ancho_max, tam_min=0.8):
+    """Devuelve (texto, fuente) que cabe en `ancho_max` px: primero reduce el cuerpo hasta `tam_min`×, y si aún no cabe recorta con «…»."""
+    for k in (1.0, 0.94, 0.88, 0.84, tam_min):
+        f = F("Regular", tam * k)
+        if dr.textlength(texto, font=f) <= ancho_max: return texto, f
+    t = texto
+    while len(t) > 4 and dr.textlength(t.rstrip(" ,;:.") + "…", font=f) > ancho_max: t = t[:-1]
+    return (t.rstrip(" ,;:.") + "…") if t != texto else texto, f
+
+
 def _componer(src, provincia, anio, autor, pal, pct=None, nombres=None, T=None, bandera=True, fondo="blanco"):
     nombres = nombres or mc.NOMBRES; T = T or {}
     col_fondo, oscuro = _color_fondo(fondo)
@@ -191,13 +202,15 @@ def _componer(src, provincia, anio, autor, pal, pct=None, nombres=None, T=None, 
         if bandera: mc._bandera_rd(dr, int(CW / 2 - 120 * S), int(790 * S), int(240 * S), int(160 * S))
         mc._pastel(img, int(CW - 900 * S), int(CH - 770 * S), int(380 * S), pct, pal, S, F, titulo=T.get("pastel", "% de cobertura"), oscuro=oscuro); dr = ImageDraw.Draw(img)
     lx = int(300 * S); ly = int(CH - (560 + 90 * n) * S)
+    max_x = (mc._pastel_x_min(CW - 900 * S, 380 * S, S, F, pct) - 70 * S) if pct else (CW - 300 * S)    # la leyenda no entra en la zona del pastel ni de sus etiquetas
     dr.text((lx, ly), "Leyenda", font=F("Regular", 115), fill=texto); dr.text((lx, ly + 175 * S), T.get("clases", "Clases"), font=F("Regular", 74), fill=texto)
     for k, c in enumerate(pal):
         y = ly + (285 + k * 90) * S
         bajo_contraste = sum(abs(a - b) for a, b in zip(pal[c], col_fondo)) < 90             # la unidad se confunde con el fondo
         borde = ((60, 60, 60) if oscuro else (225, 225, 225)) if bajo_contraste else None
         dr.rectangle([lx, y, lx + 135 * S, y + 64 * S], fill=pal[c], outline=borde)
-        dr.text((lx + 185 * S, y - 6 * S), nombres[c], font=F("Regular", 72), fill=texto)
+        t_, f_ = _ajustar(dr, nombres[c], F, 72, max_x - (lx + 185 * S))
+        dr.text((lx + 185 * S, y - 6 * S), t_, font=f_, fill=texto)
     centro(T.get("pie") or f"{autor} | Datos: Esri Land Cover {anio} (Sentinel-2, 10 m) y Copernicus GLO-30 | Render: Blender (Cycles)", (CH / S) - 150, F("Regular", 56), fill=texto_tenue)
     return img
 
