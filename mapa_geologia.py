@@ -208,7 +208,7 @@ def generar_geologia(provincia, salida=None, trabajo="trabajo_geologia", carpeta
     ancho: px del render (3000 = alta calidad; 1200 = borrador). muestras: calidad de Cycles (32 = buena; 8-16 = rápida)."""
     import mapa_cobertura as mc, mapa_blender as mb
     plano, geom = plano_geom or leer_geologia(provincia, carpeta_datos)
-    capa = sg.capa_de_plano(plano, geom, nombre_max=44)       # nombres cortos para que la leyenda no pise el gráfico de pastel
+    capa = sg.capa_de_plano(plano, geom, nombre_max=80)       # la leyenda 3D parte los nombres largos en hasta 3 líneas (ya no hace falta acortarlos tanto)
     capa["textos"] = dict(sub1=(subtitulo if subtitulo is not None else "Mapa geológico"), sub2=(subtitulo2 if subtitulo2 is not None else "Unidades del plano del SGN"), pastel="% del área", clases="Unidad (código · descripción)",
                           pie=pie if pie is not None else f"{autor} | Datos: SGN (mapa geológico 1:250 000) y Copernicus GLO-30 | Límites: IGN | Render: Blender (Cycles)")
     return mb.generar_blender(provincia, salida or f"mapa_{_slug(provincia)}_geologia_blender.jpg", trabajo=trabajo, capa=capa,

@@ -217,17 +217,17 @@ def _pastel(img, cx, cy, R, pct, pal, S, F, titulo="% de cobertura", oscuro=Fals
         a1 = a0 + 360.0 * p / tot; d.pieslice(box, a0, a1, fill=tuple(pal[c]) + (255,), outline=borde, width=max(2, int(2 * S * SSs)))
         ang.append((a0 + a1) / 2 + 90.0); a0 = a1                      # ángulo medio desde las 12 h, en sentido horario
     patch = patch.resize((L, L), Image.LANCZOS); img.paste(patch, (int(cx - R - pad), int(cy - R - pad)), patch)
-    dr = ImageDraw.Draw(img); fb = F("Bold", 92); dr.text((cx - dr.textlength(titulo, font=fb) / 2, cy - R - (230 if any(p_ / tot < 0.07 for _, p_ in pct) else 150) * S), titulo, font=fb, fill=(230, 230, 230) if oscuro else (15, 15, 15))
+    dr = ImageDraw.Draw(img); fb = F("Bold", 112); dr.text((cx - dr.textlength(titulo, font=fb) / 2, cy - R - (270 if any(p_ / tot < 0.07 for _, p_ in pct) else 170) * S), titulo, font=fb, fill=(230, 230, 230) if oscuro else (15, 15, 15))
     fmt = lambda p: f"{p:.0f}%" if p >= 10 else (f"{p:.1f}%" if p >= 1 else (f"{p:.2f}%" if p >= 0.01 else "<0.01%"))
-    fi = F("Regular", 58); pos = lambda r, th: (cx + r * _m.sin(_m.radians(th)), cy - r * _m.cos(_m.radians(th)))
+    fi = F("Regular", 74); pos = lambda r, th: (cx + r * _m.sin(_m.radians(th)), cy - r * _m.cos(_m.radians(th)))
     fuera = []
     for (c, p), th in zip(pct, ang):
         if p / tot >= 0.07:
             x, y = pos(0.62 * R, th); col = (255, 255, 255) if sum(pal[c]) * 0.33 < 150 else (45, 45, 45); t = fmt(p)
-            dr.text((x - dr.textlength(t, font=fi) / 2, y - 30 * S), t, font=fi, fill=col)
+            dr.text((x - dr.textlength(t, font=fi) / 2, y - 38 * S), t, font=fi, fill=col)
         else: fuera.append((c, p, th))
     col_linea, col_etq = ((150, 160, 180), (210, 215, 230)) if oscuro else ((70, 80, 110), (55, 65, 95))
-    sep = 70 * S                                                       # separación vertical mínima entre etiquetas pequeñas
+    sep = 90 * S                                                       # separación vertical mínima entre etiquetas pequeñas
     lados = {-1: [f for f in fuera if f[2] > 180], 1: [f for f in fuera if f[2] <= 180]}
     while len(lados[-1]) - len(lados[1]) > 1:                          # reparte: las más cercanas a las 12 h pasan al otro lado si un lado se llena
         f = max(lados[-1], key=lambda f_: f_[2]); lados[-1].remove(f); lados[1].append(f)
@@ -250,12 +250,12 @@ def _pastel(img, cx, cy, R, pct, pal, S, F, titulo="% de cobertura", oscuro=Fals
                 kx, ky = pos(k * R, th)
                 if _dist_seg((kx, ky), fin, (cx, cy)) >= 1.04 * R: break
             dr.line([(ex, ey), (kx, ky), fin], fill=col_linea, width=max(2, int(3 * S)), joint="curve")
-            dr.text((lx if lado > 0 else lx - dr.textlength(t, font=fi), ly - 30 * S), t, font=fi, fill=col_etq)
+            dr.text((lx if lado > 0 else lx - dr.textlength(t, font=fi), ly - 38 * S), t, font=fi, fill=col_etq)
 
 
 def _pastel_x_min(cx, R, S, F, pct=None):
     """x más a la izquierda que ocupa el pastel con sus etiquetas externas (para que la leyenda no se meta en esa zona)."""
-    dr = ImageDraw.Draw(Image.new("RGB", (8, 8))); fi = F("Regular", 58); x = cx - R * 1.15
+    dr = ImageDraw.Draw(Image.new("RGB", (8, 8))); fi = F("Regular", 74); x = cx - R * 1.15
     if pct is None: return x - 150 * S - dr.textlength("00.00%", font=fi)
     tot = sum(p for _, p in pct)
     if any(p / tot < 0.07 for _, p in pct):

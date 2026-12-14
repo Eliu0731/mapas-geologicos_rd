@@ -182,6 +182,36 @@ def _ajustar(dr, texto, F, tam, ancho_max, tam_min=0.8):
     return (t.rstrip(" ,;:.") + "…") if t != texto else texto, f
 
 
+def _envolver(dr, texto, fo, ancho, max_lin):
+    """Parte `texto` en líneas (por palabras) que caben en `ancho` px. Devuelve (líneas, cabe)."""
+    lin, act = [], ""
+    for w in texto.split():
+        t = (act + " " + w).strip()
+        if act and dr.textlength(t, font=fo) > ancho: lin.append(act); act = w
+        else: act = t
+    lin.append(act)
+    return lin, (len(lin) <= max_lin and all(dr.textlength(l, font=fo) <= ancho for l in lin))
+
+
+def _lineas_leyenda(dr, textos, F, tam, ancho, max_lin=3, tam_min=72):
+    """Un único tamaño para toda la leyenda: el mayor (hasta `tam`) con el que todos los nombres caben en `max_lin` líneas; si ni al mínimo, recorta con «…».
+    Devuelve (lista de líneas por nombre, fuente, tamaño)."""
+    tam_ = tam
+    while True:
+        fo = F("Regular", tam_); res = [_envolver(dr, t, fo, ancho, max_lin) for t in textos]
+        if all(ok for _, ok in res): return [l for l, _ in res], fo, tam_
+        if tam_ <= tam_min: break
+        tam_ = max(tam_min, tam_ - 4)
+    salida = []
+    for (l, ok), t in zip(res, textos):
+        if not ok:
+            l = l[:max_lin - 1] + [" ".join(l[max_lin - 1:])]
+            while len(l[-1]) > 4 and dr.textlength(l[-1].rstrip(" ,;:.") + "…", font=fo) > ancho: l[-1] = l[-1][:-1]
+            l[-1] = l[-1].rstrip(" ,;:.") + "…"
+        salida.append(l)
+    return salida, fo, tam_
+
+
 def _componer(src, provincia, anio, autor, pal, pct=None, nombres=None, T=None, bandera=True, fondo="blanco"):
     nombres = nombres or mc.NOMBRES; T = T or {}
     col_fondo, oscuro = _color_fondo(fondo)
@@ -193,25 +223,30 @@ def _componer(src, provincia, anio, autor, pal, pct=None, nombres=None, T=None, 
     al = np.where(al > 0.95, al, np.clip((al - 0.012) / 0.988, 0, 1) * ramp(hh)[:, None] * ramp(ww)[None, :])   # sombra sin borde de cuadro
     a_[..., 3] = (al * 255).astype(np.uint8); r = Image.fromarray(a_, "RGBA")
     RW, RH = r.size; S = RW / 3600.0
-    n = len(pal); sup, inf = int((1150 if (pct and bandera) else 900) * S), int((820 + 90 * n + (150 if pct else 0)) * S); CW, CH = RW, RH + sup + inf
+    n = len(pal); CW = RW; F = lambda n, s: mc._fuente(n, int(s * S))
+    dr = ImageDraw.Draw(Image.new("RGB", (8, 8)))                                              # solo para medir texto
+    lx = int(300 * S); max_x = (mc._pastel_x_min(CW - 900 * S, 380 * S, S, F, pct) - 70 * S) if pct else (CW - 300 * S)    # la leyenda no entra en la zona del pastel ni de sus etiquetas
+    lin_l, f_l, tam_l = _lineas_leyenda(dr, [nombres[c] for c in pal], F, 92, max_x - (lx + 235 * S))
+    alto_f = [max(112.0, len(l) * tam_l * 1.12 + 26) for l in lin_l]                           # alto de cada fila (px a escala 3600), con 1 a 3 líneas
+    leg_h = 365 + sum(alto_f)
+    sup, inf = int((1150 if (pct and bandera) else 900) * S), int((570 + leg_h + (150 if pct else 0)) * S); CW, CH = RW, RH + sup + inf
     img = Image.new("RGBA", (CW, CH), (*col_fondo, 255)); img.alpha_composite(r, (0, sup)); img = img.convert("RGB")
-    dr = ImageDraw.Draw(img); F = lambda n, s: mc._fuente(n, int(s * S))
+    dr = ImageDraw.Draw(img)
     centro = lambda t, y, fo, fill=texto: dr.text(((CW - dr.textlength(t, font=fo)) / 2, y * S), t, font=fo, fill=fill)
     centro(provincia, 140, F("Bold", 300)); centro(T.get("sub1", "Mapa de cobertura del suelo"), 500, F("Regular", 95)); (centro(T.get("sub2", str(anio)), 625, F("Regular", 95)) if T.get("sub2", str(anio)) else None)
     if pct:
         if bandera: mc._bandera_rd(dr, int(CW / 2 - 120 * S), int(790 * S), int(240 * S), int(160 * S))
         mc._pastel(img, int(CW - 900 * S), int(CH - 770 * S), int(380 * S), pct, pal, S, F, titulo=T.get("pastel", "% de cobertura"), oscuro=oscuro); dr = ImageDraw.Draw(img)
-    lx = int(300 * S); ly = int(CH - (560 + 90 * n) * S)
-    max_x = (mc._pastel_x_min(CW - 900 * S, 380 * S, S, F, pct) - 70 * S) if pct else (CW - 300 * S)    # la leyenda no entra en la zona del pastel ni de sus etiquetas
-    dr.text((lx, ly), "Leyenda", font=F("Regular", 115), fill=texto); dr.text((lx, ly + 175 * S), T.get("clases", "Clases"), font=F("Regular", 74), fill=texto)
+    ly = int(CH - (leg_h + 310) * S)
+    dr.text((lx, ly), "Leyenda", font=F("Bold", 147), fill=texto); dr.text((lx, ly + 224 * S), T.get("clases", "Clases"), font=F("Regular", 95), fill=texto)
+    acum = 0.0
     for k, c in enumerate(pal):
-        y = ly + (285 + k * 90) * S
+        y = ly + (365 + acum) * S; acum += alto_f[k]
         bajo_contraste = sum(abs(a - b) for a, b in zip(pal[c], col_fondo)) < 90             # la unidad se confunde con el fondo
         borde = ((60, 60, 60) if oscuro else (225, 225, 225)) if bajo_contraste else None
-        dr.rectangle([lx, y, lx + 135 * S, y + 64 * S], fill=pal[c], outline=borde)
-        t_, f_ = _ajustar(dr, nombres[c], F, 72, max_x - (lx + 185 * S))
-        dr.text((lx + 185 * S, y - 6 * S), t_, font=f_, fill=texto)
-    pie_t, pie_f = _ajustar(dr, T.get("pie") or f"{autor} | Datos: Esri Land Cover {anio} (Sentinel-2, 10 m) y Copernicus GLO-30 | Render: Blender (Cycles)", F, 56, CW - 160 * S, tam_min=0.6)   # un pie largo se encoge para caber
+        dr.rectangle([lx, y, lx + 173 * S, y + 82 * S], fill=pal[c], outline=borde)
+        for j, t_ in enumerate(lin_l[k]): dr.text((lx + 235 * S, y - 8 * S + j * tam_l * 1.12 * S), t_, font=f_l, fill=texto)
+    pie_t, pie_f = _ajustar(dr, T.get("pie") or f"{autor} | Datos: Esri Land Cover {anio} (Sentinel-2, 10 m) y Copernicus GLO-30 | Render: Blender (Cycles)", F, 68, CW - 160 * S, tam_min=0.6)   # un pie largo se encoge para caber
     centro(pie_t, (CH / S) - 150, pie_f, fill=texto_tenue)
     return img
 

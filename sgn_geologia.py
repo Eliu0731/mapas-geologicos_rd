@@ -143,10 +143,10 @@ def _leyenda(pg, dr):
         g = celdas.setdefault(col, dict(y=1e9, codigos=[], rects=[]))
         g["rects"].append(r); g["y"] = min(g["y"], r.y0)
         frag = [_norm(t) for rr, t, _ in sorted(peq, key=lambda p: (p[0].y0, p[0].x0)) if r.contains(rr.tl) or (rr & r).get_area() > 0.6 * rr.get_area()]
-        cand = set(frag)
+        cand = dict.fromkeys(frag)                        # dict = conjunto con orden fijo (un set cambia de orden en cada ejecución y el código principal de la unidad variaba)
         if 2 <= len(frag) <= 4:                           # texto vertical partido en trozos: prueba todas las uniones
             for n in range(2, len(frag) + 1):
-                for sub in itertools.permutations(frag, n): cand.add("".join(sub))
+                for sub in itertools.permutations(frag, n): cand["".join(sub)] = None
         for c in cand:
             if c in desc and c not in g["codigos"]: g["codigos"].append(c)
     return dict(desc=desc, celdas=celdas, region=R)
