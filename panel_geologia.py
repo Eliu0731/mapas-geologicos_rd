@@ -27,7 +27,8 @@ def generar_una(provincia, tipo, calidad, creditos, titulo=None, subtitulo=None,
                 pueblos=0, picos=0, montanas=0, rios=False, construida=False, fondo="blanco",
                 relieve=False, transparencia=None, exageracion=2.0):
     """Genera UN mapa y devuelve la lista de archivos creados. `creditos` = dict con las claves de CREDITOS_BASE.
-    tipo: "plano" (geología), "capacidad" (capacidad productiva + gráfico de huella edificada por clase de suelo) o "3d" (geología en Blender).
+    tipo: "plano" (geología), "capacidad" (capacidad productiva + gráfico de huella edificada por clase de suelo), "3d" (geología en Blender)
+    o "capacidad3d" (capacidad productiva en Blender, igual que el 3D de geología).
     pueblos/picos/montanas/rios/construida: capas opcionales, solo para los mapas planos (geología y capacidad; el 3D no las admite todavía).
     relieve/transparencia/exageracion: solo para tipo="capacidad" (relieve sombreado bajo la capa; % de transparencia de la capa; exageración vertical).
     fondo: solo para el mapa 3D (nombre de mapa_blender.FONDOS o tupla (r,g,b))."""
@@ -50,6 +51,13 @@ def generar_una(provincia, tipo, calidad, creditos, titulo=None, subtitulo=None,
                       titulo=titulo or None, subtitulo=subtitulo, subtitulo2=subtitulo2, pueblos=pueblos, picos=picos, montanas=montanas, rios=rios, construida=construida)
         P(1.0, "Listo"); return [sal, sal.replace(".png", ".gpkg")]
     ancho, muestras = CALIDAD_3D[calidad]
+    if tipo == "capacidad3d":
+        sal = os.path.join(carpeta, f"mapa_{_slug(provincia)}_capacidad_productiva_blender.jpg")
+        k3 = kw("3d")
+        if c["datos_3d"] == CREDITOS_BASE["datos_3d"]: k3["datos"] = "Capacidad productiva de los suelos y Copernicus GLO-30"      # si editaste «Datos (mapa 3D)», se respeta tu texto
+        mcap.generar_capacidad_3d(provincia, salida=sal, autor=c["elaboracion"], ancho=ancho, muestras=muestras, gpu=gpu, blender=blender, trabajo="trabajo",
+                                  pie=armar_creditos("3d", **k3), titulo=titulo or None, subtitulo=subtitulo, subtitulo2=subtitulo2, progreso=progreso, fondo=fondo)
+        return [sal]
     sal = os.path.join(carpeta, f"mapa_{_slug(provincia)}_geologia_blender.jpg")
     generar_geologia(provincia, salida=sal, carpeta_datos=carpeta_datos, autor=c["elaboracion"], ancho=ancho, muestras=muestras, gpu=gpu, blender=blender,
                      trabajo="trabajo", pie=armar_creditos("3d", **kw("3d")), titulo=titulo or None, subtitulo=subtitulo, subtitulo2=subtitulo2, progreso=progreso, fondo=fondo)
@@ -89,7 +97,7 @@ def mostrar(carpeta="salidas_geologia"):
 
     # ---------------- panel de generación ----------------
     dd_prov = W.Dropdown(options=provincias(), description="Provincia", layout=W.Layout(width="420px"), style={"description_width": "110px"})
-    tb_tipo = W.ToggleButtons(options=[("Geología plano + GeoPackage", "plano"), ("Capacidad productiva + huella", "capacidad"), ("Geología 3D (Blender)", "3d")], description="Tipo", style={"description_width": "110px", "button_width": "220px"})
+    tb_tipo = W.ToggleButtons(options=[("Geología plano + GeoPackage", "plano"), ("Capacidad productiva + huella", "capacidad"), ("Geología 3D (Blender)", "3d"), ("Capacidad productiva 3D (Blender)", "capacidad3d")], description="Tipo", style={"description_width": "110px", "button_width": "230px"})
     dd_cal = W.Dropdown(options=list(CALIDAD_PLANO), value="buena (200 dpi)", description="Calidad", layout=W.Layout(width="420px"), style={"description_width": "110px"})
     t_tit = W.Text(value="", description="Título", placeholder="vacío = nombre de la provincia", layout=W.Layout(width="520px"), style={"description_width": "110px"})
     t_sub = W.Text(value="Mapa geológico", description="Subtítulo", placeholder="vacío = sin subtítulo", layout=W.Layout(width="520px"), style={"description_width": "110px"})
@@ -131,7 +139,7 @@ def mostrar(carpeta="salidas_geologia"):
         capas_lbl.layout.display = capas_fila.layout.display = "" if es_plano else "none"
         dd_fondo.layout.display = "none" if es_plano else ""
         relieve_caja.layout.display = "" if tb_tipo.value == "capacidad" else "none"
-        t_sub.value = {"plano": "Mapa geológico", "capacidad": "Capacidad productiva de los suelos", "3d": "Mapa geológico"}[tb_tipo.value]
+        t_sub.value = {"plano": "Mapa geológico", "capacidad": "Capacidad productiva de los suelos", "3d": "Mapa geológico", "capacidad3d": "Capacidad productiva de los suelos"}[tb_tipo.value]
         capas_lbl.value = ("<span style='font:12px sans-serif;color:#555'>Capas opcionales (se activan y desactivan; GeoNames / OpenStreetMap / Overture Maps)"
                            + (" · «Huella construida» dibuja los edificios sobre el mapa; el gráfico de huella por clase siempre se calcula:" if tb_tipo.value == "capacidad" else " · solo mapa plano:") + "</span>")
     tb_tipo.observe(cambia_tipo, names="value"); cambia_tipo(None)
@@ -152,9 +160,9 @@ def mostrar(carpeta="salidas_geologia"):
         with out:
             clear_output(); prov, tipo, cal = dd_prov.value, tb_tipo.value, dd_cal.value; t0 = time.time()
             try:
-                if tipo == "3d" and estado["blender"] is None:
+                if tipo in ("3d", "capacidad3d") and estado["blender"] is None:
                     print("Instalando Blender (una sola vez por sesión, ≈1 min)…"); estado["blender"] = instalar_blender()
-                nom_tipo = dict(plano="plano", capacidad="capacidad productiva")  .get(tipo, "3D"); print(f"Generando {prov} ({nom_tipo}, {cal})…")
+                nom_tipo = dict(plano="plano", capacidad="capacidad productiva", capacidad3d="capacidad productiva 3D").get(tipo, "3D"); print(f"Generando {prov} ({nom_tipo}, {cal})…")
                 arch = generar_una(prov, tipo, cal, valores(), progreso=prog, titulo=t_tit.value.strip() or None, subtitulo=t_sub.value, subtitulo2=("" if cb_sub2.value else (t_sub2.value or None)), blender=estado["blender"], gpu=bool(cb_gpu.value and estado["gpu"]), carpeta=carpeta,
                                     pueblos=(6 if cb_pueblos.value else 0), picos=(4 if cb_picos.value else 0), montanas=(3 if cb_montanas.value else 0), rios=cb_rios.value, construida=cb_construida.value, fondo=dd_fondo.value,
                                     relieve=cb_relieve.value, transparencia=sl_transp.value, exageracion=sl_exag.value)

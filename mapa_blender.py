@@ -211,7 +211,8 @@ def _componer(src, provincia, anio, autor, pal, pct=None, nombres=None, T=None, 
         dr.rectangle([lx, y, lx + 135 * S, y + 64 * S], fill=pal[c], outline=borde)
         t_, f_ = _ajustar(dr, nombres[c], F, 72, max_x - (lx + 185 * S))
         dr.text((lx + 185 * S, y - 6 * S), t_, font=f_, fill=texto)
-    centro(T.get("pie") or f"{autor} | Datos: Esri Land Cover {anio} (Sentinel-2, 10 m) y Copernicus GLO-30 | Render: Blender (Cycles)", (CH / S) - 150, F("Regular", 56), fill=texto_tenue)
+    pie_t, pie_f = _ajustar(dr, T.get("pie") or f"{autor} | Datos: Esri Land Cover {anio} (Sentinel-2, 10 m) y Copernicus GLO-30 | Render: Blender (Cycles)", F, 56, CW - 160 * S, tam_min=0.6)   # un pie largo se encoge para caber
+    centro(pie_t, (CH / S) - 150, pie_f, fill=texto_tenue)
     return img
 
 

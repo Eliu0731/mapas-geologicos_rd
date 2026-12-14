@@ -60,7 +60,7 @@ Línea de comandos: `python mapa_geologia.py "La Vega" --pueblos 6 --picos 4 --m
 
 ## Mapa de capacidad productiva + huella edificada por clase de suelo (nuevo)
 
-Tercer tipo de mapa del panel («Capacidad productiva + huella») y módulo `mapa_capacidad.py`. Pinta la provincia con las clases de capacidad productiva (I–VIII y lagos) de `capacidad_productiva.gpkg` (todo el país, EPSG:32619; si el archivo no está junto a los scripts se baja de Drive una sola vez) y añade:
+Tercer tipo de mapa del panel («Capacidad productiva + huella»; el 3D es el cuarto, ver más abajo) y módulo `mapa_capacidad.py`. Pinta la provincia con las clases de capacidad productiva (I–VIII y lagos) de `capacidad_productiva.gpkg` (todo el país, EPSG:32619; si el archivo no está junto a los scripts se baja de Drive una sola vez) y añade:
 
 - **Leyenda** con la descripción corta de cada clase y su % del área de la provincia.
 - **Gráfico «Huella edificada sobre cada clase de suelo»**: por clase, una barra gris (% del área de la provincia) frente a una barra de color (% de la huella edificada), con km² de huella, n.º de edificios y % de la clase que está edificado. Cada edificio (Overture Maps; respaldo OpenStreetMap) cuenta en la clase donde cae su centroide.
@@ -72,6 +72,16 @@ Las descripciones de clase son el resumen estándar de las clases agrológicas; 
 
 Línea de comandos: `python mapa_capacidad.py "La Vega" --pueblos 6 --picos 4 --montanas 3 --rios --construida` (`--sin-grafico`, `--dpi`, `--capacidad ruta.gpkg`, `--relieve --transparencia 40 --exageracion 2.5 --dem ruta.tif`).
 En Python: `import mapa_capacidad as mcap; mcap.generar_capacidad("La Vega", pueblos=6, rios=True, relieve=True, transparencia=40)`.
+
+## Capacidad productiva en 3D (nuevo)
+
+Cuarto tipo del panel: **«Capacidad productiva 3D (Blender)»**. Igual que el 3D de geología (relieve Copernicus GLO-30 renderizado con Blender/Cycles), pero coloreado con las clases I–VIII y lagos de `capacidad_productiva.gpkg`. Incluye leyenda por clase (con descripción corta), gráfico de pastel con el % del área, títulos y créditos editables en la pestaña **Créditos**. Si el 0,5 % o más de la provincia queda sin clasificar, aparece como una clase gris «Sin clasificar» (no se reparte entre las vecinas).
+
+- Calidad, fondo (blanco, crema, pizarra, etc.) y GPU funcionan igual que en el 3D de geología.
+- Como en el 3D de geología, no dibuja las capas de pueblos, picos, montañas ni ríos (solo el mapa plano).
+- En Python: `import mapa_capacidad as mcap; mcap.generar_capacidad_3d("Espaillat", blender=blender, ancho=3000, muestras=32, fondo="crema")`; en el panel: `pg.generar_una("Espaillat", "capacidad3d", "alta (3000 px, 32 muestras)", creditos)`.
+- Línea de comandos: `python mapa_capacidad.py "Espaillat" --3d --ancho 3000 --muestras 32 --blender /ruta/blender`.
+- Salida: `mapa_<provincia>_capacidad_productiva_blender.jpg`.
 
 ## Fondo del mapa 3D (nuevo)
 El mapa 3D (Blender) ya no es solo fondo blanco. En el panel, el selector **"Fondo (solo 3D)"** (pestaña Generar, solo visible con tipo "Mapa 3D") ofrece: `blanco`, `crema`, `gris claro`, `azul grisáceo`, `pizarra`, `negro`. El texto y los bordes de la leyenda se ajustan solos (claros sobre fondo oscuro, oscuros sobre fondo claro), y una unidad con color muy parecido al fondo recibe un borde de contraste automático.

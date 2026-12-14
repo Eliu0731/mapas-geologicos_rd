@@ -1,7 +1,8 @@
 """Mapa de capacidad productiva de los suelos por provincia, con un gráfico de cuánta huella edificada cae sobre cada clase de suelo.
 
     import mapa_capacidad as mcap
-    mcap.generar_capacidad("La Vega", pueblos=6, picos=4, montanas=3, rios=True)
+    mcap.generar_capacidad("La Vega", pueblos=6, picos=4, montanas=3, rios=True)     # mapa plano + gráfico de huella por clase
+    mcap.generar_capacidad_3d("La Vega", blender=ruta_blender)                      # mapa 3D (relieve + Blender/Cycles), como el de geología
 
 Datos: `capacidad_productiva.gpkg` (clases I–VIII y lagos, EPSG:32619; va junto a los scripts, y si falta se baja de Drive).
 Huella edificada: Overture Maps (respaldo OpenStreetMap) vía capas_geo.edificios; cada edificio se asigna a la clase de suelo donde cae su centroide.
@@ -225,6 +226,42 @@ def generar_capacidad(provincia, salida=None, carpeta_datos="datos_sgn", dpi=200
     print("listo:", salida); return salida
 
 
+CORTOS = {"I": "Sin limitaciones", "II": "Limitaciones ligeras", "III": "Limitaciones moderadas", "IV": "Limitaciones severas",
+          "V": "No arable · pasto o bosque", "VI": "No arable · limitaciones severas", "VII": "No arable · muy severas", "VIII": "Sin uso productivo", "L": "Lagos y lagunas", "S": "Sin clasificar"}
+
+
+def capa_3d(clases, geom, km2_prov, nombre_max=44):
+    """Convierte las clases de capacidad (leer_capacidad) en el dict `capa` de mapa_blender (formas, orden, nombres, paleta).
+    Si queda sin clasificar el 0,5 % o más de la provincia, se añade como clase «S» (gris) para no repartirlo entre las vecinas."""
+    import shapely
+    formas, orden, nombres, paleta = [], [], [], []
+    def nuevo(k, color, geo):
+        orden.append(k); paleta.append(tuple(int(color[i:i + 2], 16) for i in (1, 3, 5)))
+        nombres.append((CORTOS[k] if k in ("L", "S") else f"{k} · {CORTOS[k]}")[:nombre_max])
+        for g in (geo.geoms if hasattr(geo, "geoms") else [geo]):
+            if g.geom_type == "Polygon" and not g.is_empty: formas.append((g, k))
+    for c in clases: nuevo(c["k"], c["color"], c["geom"])
+    resto = geom.difference(shapely.union_all([c["geom"] for c in clases]).buffer(0))
+    if 100 * resto.area / 1e6 / km2_prov >= 0.5: nuevo("S", CLASES["S"][0], resto)
+    return dict(formas=formas, orden=orden, nombres=nombres, paleta=paleta)
+
+
+def generar_capacidad_3d(provincia, salida=None, trabajo="trabajo_capacidad", autor="Elaborado por Claude", ancho=3000, muestras=32, gpu=False, blender=None,
+                         bandera=False, pastel=True, mostrar=False, subtitulo=None, subtitulo2=None, pie=None, titulo=None, progreso=None, ruta_capacidad=None, **kw):
+    """Mapa 3D de capacidad productiva (relieve Copernicus GLO-30 + Blender/Cycles) coloreado con las clases I–VIII y lagos, con leyenda y gráfico de pastel (% del área).
+    Mismo flujo y mismos parámetros que mapa_geologia.generar_geologia. ancho: px del render (3000 = alta calidad; 1200 = borrador). muestras: calidad de Cycles (32 = buena; 8-16 = rápida).
+    **kw: exageracion, azimut, elevacion, fondo, dem... (ver mapa_blender.generar_blender). Las capas de pueblos/ríos/picos no se dibujan en el 3D (igual que en geología)."""
+    import mapa_blender as mb
+    clases, geom, km2_prov = leer_capacidad(provincia, ruta_capacidad)
+    capa = capa_3d(clases, geom, km2_prov)
+    capa["textos"] = dict(sub1=(subtitulo if subtitulo is not None else "Capacidad productiva de los suelos"), sub2=(subtitulo2 if subtitulo2 is not None else "Clases agrológicas I–VIII"),
+                          pastel="% del área", clases="Clase de suelo",
+                          pie=pie if pie is not None else f"{autor} | Datos: Capacidad productiva de los suelos y Copernicus GLO-30 | Límites: IGN | Render: Blender (Cycles)")
+    return mb.generar_blender(provincia, salida or f"mapa_{mg._slug(provincia)}_capacidad_productiva_blender.jpg", trabajo=trabajo, capa=capa,
+                              limites=dict(archivo=mg.ARCHIVO_LIMITES, campo="TOPONIMIA"), bandera=bandera, pastel=pastel, autor=autor, ancho=ancho,
+                              muestras=muestras, gpu=gpu, blender=blender, mostrar=mostrar, titulo=titulo or mg._bonito(provincia), progreso=progreso, **kw)
+
+
 if __name__ == "__main__":
     import argparse
     ap = argparse.ArgumentParser(description="Mapa de capacidad productiva por provincia + gráfico de huella edificada por clase de suelo")
@@ -233,8 +270,12 @@ if __name__ == "__main__":
     ap.add_argument("--gpu", action="store_true", help="calcula el relieve sombreado en la GPU (CuPy) si hay"); ap.add_argument("--rios", action="store_true"); ap.add_argument("--construida", action="store_true", help="dibuja la mancha de edificios sobre el mapa")
     ap.add_argument("--relieve", action="store_true", help="relieve sombreado (DEM) bajo la capa"); ap.add_argument("--transparencia", type=float, help="%% de transparencia de la capa (0-90)")
     ap.add_argument("--exageracion", type=float, default=2.0); ap.add_argument("--dem", help="GeoTIFF propio (varios con «;»)")
+    ap.add_argument("--3d", dest="tres_d", action="store_true", help="mapa 3D con Blender (como el de geología)"); ap.add_argument("--ancho", type=int, default=3000); ap.add_argument("--muestras", type=int, default=32)
+    ap.add_argument("--blender", help="ruta al ejecutable de Blender (3D)"); ap.add_argument("--autor", default="Elaborado por Claude")
     ap.add_argument("--sin-grafico", action="store_true"); ap.add_argument("--datos", default="datos_sgn"); ap.add_argument("--capacidad", help="ruta de capacidad_productiva.gpkg")
     a_ = ap.parse_args()
+    if a_.tres_d:
+        generar_capacidad_3d(a_.provincia, salida=a_.salida, ancho=a_.ancho, muestras=a_.muestras, gpu=a_.gpu, blender=a_.blender, autor=a_.autor, ruta_capacidad=a_.capacidad); raise SystemExit(0)
     generar_capacidad(a_.provincia, salida=a_.salida, carpeta_datos=a_.datos, dpi=a_.dpi, pueblos=a_.pueblos, picos=a_.picos, montanas=a_.montanas, rios=a_.rios,
                       construida=a_.construida, grafico=not a_.sin_grafico, ruta_capacidad=a_.capacidad, gpu=a_.gpu,
                       relieve=a_.relieve, transparencia=a_.transparencia, exageracion=a_.exageracion, dem=a_.dem)
