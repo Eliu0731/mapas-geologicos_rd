@@ -25,25 +25,25 @@ CAMPOS = [  # (clave, etiqueta, ayuda)
 
 def generar_una(provincia, tipo, calidad, creditos, titulo=None, subtitulo=None, subtitulo2=None, progreso=None, blender=None, gpu=False, carpeta="salidas_geologia", carpeta_datos="datos_sgn",
                 pueblos=0, picos=0, montanas=0, rios=False, construida=False, fondo="blanco",
-                relieve=False, transparencia=None, exageracion=2.0):
+                relieve=False, transparencia=None, exageracion=2.0, huella=False):
     """Genera UN mapa y devuelve la lista de archivos creados. `creditos` = dict con las claves de CREDITOS_BASE.
-    tipo: "plano" (geología), "capacidad" (capacidad productiva + gráfico de huella edificada por clase de suelo), "3d" (geología en Blender)
+    tipo: "plano" (geología), "capacidad" (capacidad productiva; con huella=True, más el gráfico de huella edificada por clase de suelo), "3d" (geología en Blender)
     o "capacidad3d" (capacidad productiva en Blender, igual que el 3D de geología).
     pueblos/picos/montanas/rios/construida: capas opcionales, solo para los mapas planos (geología y capacidad; el 3D no las admite todavía).
-    relieve/transparencia/exageracion: solo para tipo="capacidad" (relieve sombreado bajo la capa; % de transparencia de la capa; exageración vertical).
+    relieve/transparencia/exageracion/huella: solo para tipo="capacidad" (relieve sombreado bajo la capa; % de transparencia de la capa; exageración vertical).
     fondo: solo para el mapa 3D (nombre de mapa_blender.FONDOS o tupla (r,g,b))."""
     P = progreso or (lambda f, t="": None)
     os.makedirs(carpeta, exist_ok=True); c = dict(CREDITOS_BASE); c.update(creditos or {})
     kw = lambda t: dict(elaboracion=c["elaboracion"], inspirado=c["inspirado"], limites=c["limites"], render=c["render"], personalizado=c["personalizado"],
                         datos=c["datos_plano" if t == "plano" else "datos_3d"], nota=c["nota_plano" if t == "plano" else "nota_3d"])
     if tipo == "capacidad":
-        P(0.1, "Leyendo la capa de capacidad productiva y los edificios…")
+        P(0.1, "Leyendo la capa de capacidad productiva" + (" y los edificios…" if huella else "…"))
         sal = os.path.join(carpeta, f"mapa_{_slug(provincia)}_capacidad_productiva.png")
-        pie = armar_creditos("plano", elaboracion=c["elaboracion"], inspirado=c["inspirado"], limites=c["limites"], personalizado=c["personalizado"], datos=mcap.FUENTE_CAP + "; edificios: Overture Maps/OpenStreetMap", nota="")
+        pie = armar_creditos("plano", elaboracion=c["elaboracion"], inspirado=c["inspirado"], limites=c["limites"], personalizado=c["personalizado"], datos=mcap.FUENTE_CAP + ("; edificios: Overture Maps/OpenStreetMap" if (huella or construida) else ""), nota="")
         mcap.generar_capacidad(provincia, salida=sal, carpeta_datos=carpeta_datos, dpi=CALIDAD_PLANO[calidad], autor=c["elaboracion"], pie=pie, titulo=titulo or None, subtitulo=subtitulo, subtitulo2=subtitulo2,
                                pueblos=pueblos, picos=picos, montanas=montanas, rios=rios, construida=construida,
-                               relieve=relieve, transparencia=transparencia, exageracion=exageracion, gpu=gpu)
-        P(1.0, "Listo"); return [sal, sal.replace(".png", ".gpkg"), sal.replace(".png", "_huella_por_clase.csv")]
+                               relieve=relieve, transparencia=transparencia, exageracion=exageracion, gpu=gpu, grafico=huella)
+        P(1.0, "Listo"); return [sal, sal.replace(".png", ".gpkg"), sal.replace(".png", "_huella_por_clase.csv" if huella else "_clases.csv")]
     if tipo == "plano":
         P(0.1, "Leyendo el plano del SGN y dibujando…")
         sal = os.path.join(carpeta, f"mapa_{_slug(provincia)}_geologia.png")
@@ -97,7 +97,7 @@ def mostrar(carpeta="salidas_geologia"):
 
     # ---------------- panel de generación ----------------
     dd_prov = W.Dropdown(options=provincias(), description="Provincia", layout=W.Layout(width="420px"), style={"description_width": "110px"})
-    tb_tipo = W.ToggleButtons(options=[("Geología plano + GeoPackage", "plano"), ("Capacidad productiva + huella", "capacidad"), ("Geología 3D (Blender)", "3d"), ("Capacidad productiva 3D (Blender)", "capacidad3d")], description="Tipo", style={"description_width": "110px", "button_width": "230px"})
+    tb_tipo = W.ToggleButtons(options=[("Geología plano + GeoPackage", "plano"), ("Capacidad productiva", "capacidad"), ("Geología 3D (Blender)", "3d"), ("Capacidad productiva 3D (Blender)", "capacidad3d")], description="Tipo", style={"description_width": "110px", "button_width": "230px"})
     dd_cal = W.Dropdown(options=list(CALIDAD_PLANO), value="buena (200 dpi)", description="Calidad", layout=W.Layout(width="420px"), style={"description_width": "110px"})
     t_tit = W.Text(value="", description="Título", placeholder="vacío = nombre de la provincia", layout=W.Layout(width="520px"), style={"description_width": "110px"})
     t_sub = W.Text(value="Mapa geológico", description="Subtítulo", placeholder="vacío = sin subtítulo", layout=W.Layout(width="520px"), style={"description_width": "110px"})
@@ -117,7 +117,8 @@ def mostrar(carpeta="salidas_geologia"):
     cb_relieve = W.Checkbox(value=False, description="Relieve (DEM Copernicus GLO-30) bajo la capa", indent=False, layout=W.Layout(width="360px"))
     sl_transp = W.IntSlider(value=0, min=0, max=90, step=5, description="Transparencia capa", readout_format="d", layout=W.Layout(width="420px"), style={"description_width": "130px"})
     sl_exag = W.FloatSlider(value=2.0, min=1.0, max=6.0, step=0.5, description="Exageración relieve", layout=W.Layout(width="420px"), style={"description_width": "130px"})
-    relieve_caja = W.VBox([cb_relieve, sl_transp, sl_exag])
+    cb_huella = W.Checkbox(value=False, description="Gráfico: huella edificada sobre cada clase de suelo (descarga edificios; más lento)", indent=False, layout=W.Layout(width="560px"))
+    relieve_caja = W.VBox([cb_huella, cb_relieve, sl_transp, sl_exag])
     def _relieve_cambia(_):
         if cb_relieve.value and sl_transp.value == 0: sl_transp.value = 40            # con relieve, la capa necesita algo de transparencia para que se vea
         sl_exag.layout.display = "" if cb_relieve.value else "none"
@@ -141,7 +142,7 @@ def mostrar(carpeta="salidas_geologia"):
         relieve_caja.layout.display = "" if tb_tipo.value == "capacidad" else "none"
         t_sub.value = {"plano": "Mapa geológico", "capacidad": "Capacidad productiva de los suelos", "3d": "Mapa geológico", "capacidad3d": "Capacidad productiva de los suelos"}[tb_tipo.value]
         capas_lbl.value = ("<span style='font:12px sans-serif;color:#555'>Capas opcionales (se activan y desactivan; GeoNames / OpenStreetMap / Overture Maps)"
-                           + (" · «Huella construida» dibuja los edificios sobre el mapa; el gráfico de huella por clase siempre se calcula:" if tb_tipo.value == "capacidad" else " · solo mapa plano:") + "</span>")
+                           + (" · «Huella construida» dibuja los edificios sobre el mapa (es independiente del gráfico de huella por clase):" if tb_tipo.value == "capacidad" else " · solo mapa plano:") + "</span>")
     tb_tipo.observe(cambia_tipo, names="value"); cambia_tipo(None)
 
     def descargar(arch):
@@ -165,7 +166,7 @@ def mostrar(carpeta="salidas_geologia"):
                 nom_tipo = dict(plano="plano", capacidad="capacidad productiva", capacidad3d="capacidad productiva 3D").get(tipo, "3D"); print(f"Generando {prov} ({nom_tipo}, {cal})…")
                 arch = generar_una(prov, tipo, cal, valores(), progreso=prog, titulo=t_tit.value.strip() or None, subtitulo=t_sub.value, subtitulo2=("" if cb_sub2.value else (t_sub2.value or None)), blender=estado["blender"], gpu=bool(cb_gpu.value and estado["gpu"]), carpeta=carpeta,
                                     pueblos=(6 if cb_pueblos.value else 0), picos=(4 if cb_picos.value else 0), montanas=(3 if cb_montanas.value else 0), rios=cb_rios.value, construida=cb_construida.value, fondo=dd_fondo.value,
-                                    relieve=cb_relieve.value, transparencia=sl_transp.value, exageracion=sl_exag.value)
+                                    relieve=cb_relieve.value, transparencia=sl_transp.value, exageracion=sl_exag.value, huella=cb_huella.value)
                 from PIL import Image
                 im = Image.open(arch[0]); im.thumbnail((1200, 1500)); vp = os.path.join(carpeta, "_vista.jpg"); im.convert("RGB").save(vp, quality=90); display(IPImage(vp))
                 print(f"Listo en {(time.time() - t0) / 60:.1f} min: {', '.join(os.path.basename(a) for a in arch)}")

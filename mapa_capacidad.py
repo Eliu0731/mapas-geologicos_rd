@@ -1,11 +1,12 @@
-"""Mapa de capacidad productiva de los suelos por provincia, con un gráfico de cuánta huella edificada cae sobre cada clase de suelo.
+"""Mapa de capacidad productiva de los suelos por provincia (clases I–VIII y lagos). Opcional: un gráfico de cuánta huella edificada cae sobre cada clase de suelo.
 
     import mapa_capacidad as mcap
-    mcap.generar_capacidad("La Vega", pueblos=6, picos=4, montanas=3, rios=True)     # mapa plano + gráfico de huella por clase
+    mcap.generar_capacidad("La Vega", pueblos=6, picos=4, montanas=3, rios=True)     # mapa plano de capacidad productiva
+    mcap.generar_capacidad("La Vega", grafico=True)                                  # …con el gráfico de huella edificada por clase (descarga edificios; es más lento)
     mcap.generar_capacidad_3d("La Vega", blender=ruta_blender)                      # mapa 3D (relieve + Blender/Cycles), como el de geología
 
 Datos: `capacidad_productiva.gpkg` (clases I–VIII y lagos, EPSG:32619; va junto a los scripts, y si falta se baja de Drive).
-Huella edificada: Overture Maps (respaldo OpenStreetMap) vía capas_geo.edificios; cada edificio se asigna a la clase de suelo donde cae su centroide.
+Huella edificada (solo con grafico=True): Overture Maps (respaldo OpenStreetMap) vía capas_geo.edificios; cada edificio se asigna a la clase de suelo donde cae su centroide.
 Pueblos, picos, montañas, ríos y huella construida (sobre el mapa) son opcionales, igual que en el mapa geológico plano.
 """
 import os, textwrap
@@ -123,7 +124,7 @@ def _grafico(fig, rect, clases, huella, km2_prov, nota_fuente):
 
 
 def exportar(clases, huella, salida):
-    """GeoPackage con una fila por clase (área, huella y edificios) y un CSV con la misma tabla."""
+    """GeoPackage con una fila por clase (área; con huella, también huella y edificios) y un CSV con la misma tabla (`_huella_por_clase.csv` con huella, `_clases.csv` sin ella)."""
     import geopandas as gpd, pandas as pd
     filas = []
     for c in clases:
@@ -133,18 +134,21 @@ def exportar(clases, huella, salida):
                           pct_huella=None if not huella or not huella["km2"] else round(100 * hh / huella["km2"], 2),
                           pct_de_la_clase_edificado=None if hh is None or c["km2"] <= 0 else round(100 * hh / c["km2"], 3), geometry=c["geom"]))
     gdf = gpd.GeoDataFrame(filas, crs=32619); base = os.path.splitext(salida)[0]
-    gdf.to_file(base + ".gpkg", layer="capacidad_productiva", driver="GPKG"); pd.DataFrame(gdf.drop(columns="geometry")).to_csv(base + "_huella_por_clase.csv", index=False, encoding="utf-8-sig")
-    return [base + ".gpkg", base + "_huella_por_clase.csv"]
+    if not huella: gdf = gdf.drop(columns=["edificios", "huella_km2", "pct_huella", "pct_de_la_clase_edificado"])
+    csv = base + ("_huella_por_clase.csv" if huella else "_clases.csv")
+    gdf.to_file(base + ".gpkg", layer="capacidad_productiva", driver="GPKG"); pd.DataFrame(gdf.drop(columns="geometry")).to_csv(csv, index=False, encoding="utf-8-sig")
+    return [base + ".gpkg", csv]
 
 
 def generar_capacidad(provincia, salida=None, carpeta_datos="datos_sgn", dpi=200, autor="Elaborado por Claude", fondo="#ffffff", pie=None, titulo=None, subtitulo=None, subtitulo2=None,
-                      pueblos=0, picos=0, montanas=0, rios=False, construida=False, grafico=True, exportar_datos=True, ruta_capacidad=None,
+                      pueblos=0, picos=0, montanas=0, rios=False, construida=False, grafico=False, exportar_datos=True, ruta_capacidad=None,
                       relieve=False, transparencia=None, exageracion=2.0, dem=None, gpu=False):
-    """Mapa de capacidad productiva de la provincia (PNG) con leyenda por clase y, si grafico=True, el gráfico de huella edificada por clase.
+    """Mapa de capacidad productiva de la provincia (PNG) con leyenda por clase. Con grafico=True (apagado por defecto) añade el gráfico «Huella edificada sobre cada clase de suelo»
+    (descarga los edificios de la provincia, así que tarda más).
     Capas opcionales como en generar_plano: pueblos=n, picos=n, montanas=n, rios=True, construida=True (mancha de edificios sobre el mapa).
     relieve=True pone un relieve sombreado (Copernicus GLO-30, o `dem="ruta*.tif"`) bajo la capa de capacidad; exageracion = exageración vertical.
     transparencia = % de transparencia de la capa de capacidad (0 = opaca, 90 = casi invisible); por defecto 0, o 40 si relieve=True (para que el relieve se vea).
-    Devuelve la ruta del PNG (y, con exportar_datos, deja al lado un .gpkg y un _huella_por_clase.csv)."""
+    Devuelve la ruta del PNG (y, con exportar_datos, deja al lado un .gpkg y un CSV por clase: `_huella_por_clase.csv` con el gráfico, `_clases.csv` sin él)."""
     import matplotlib; matplotlib.use("Agg")
     import matplotlib.pyplot as plt
     from matplotlib.patches import Rectangle, PathPatch
@@ -152,7 +156,7 @@ def generar_capacidad(provincia, salida=None, carpeta_datos="datos_sgn", dpi=200
     plt.rcParams["font.family"] = mg._fuentes()
     clases, geom, km2_prov = leer_capacidad(provincia, ruta_capacidad)
     nombre = mg._bonito(provincia); slug = mg._slug(provincia); salida = salida or f"mapa_{slug}_capacidad_productiva.png"
-    huella = huella_por_clase(clases, geom, carpeta_datos, slug) if (grafico or exportar_datos) else None
+    huella = huella_por_clase(clases, geom, carpeta_datos, slug) if grafico else None
     km2_sin = max(0.0, km2_prov - sum(c["km2"] for c in clases)); pct_sin = 100 * km2_sin / km2_prov
     leyenda = [(c["color"], _rotulo(c["k"]), c["desc"], c["pct"]) for c in clases] + ([("#e3e3e3", "Sin clasificar", "Sin dato en la capa", pct_sin)] if pct_sin >= 0.5 else [])
     nfil = len(clases) + (1 if huella and "S" in huella["filas"] else 0)
@@ -167,9 +171,9 @@ def generar_capacidad(provincia, salida=None, carpeta_datos="datos_sgn", dpi=200
         gr = [px + 0.06 * pw, 1.0 - (leg_top + leg_h + 0.3 + graf_h) / FH + 0.0, pw * 0.92, (graf_h - 1.1) / FH]
         leg_x, leg_w = px * FW, pw * FW
     else:                                                                      # provincia ancha: mapa arriba; abajo, leyenda a la izquierda y gráfico a la derecha
-        FW = 12.0; mapw = FW - 1.0; maph = mapw / asp; fila = max(leg_h, graf_h, 3.0); FH = 2.2 + maph + fila + 1.9
+        FW = 12.0; mapw = FW - 1.0; maph = mapw / asp; fila = max(leg_h, graf_h, 3.0); FH = 2.2 + maph + fila + (1.9 if grafico else 1.0)
         axr = [0.5 / FW, 1.0 - (2.0 + maph) / FH, mapw / FW, maph / FH]
-        leg_x, leg_w, leg_top = 0.5, 5.1, 2.2 + maph + 0.3
+        leg_x, leg_w, leg_top = (0.5, 5.1, 2.2 + maph + 0.3) if grafico else ((FW - 7.0) / 2, 7.0, 2.2 + maph + 0.3)     # sin gráfico, la leyenda va centrada
         gr = [(5.9 + 0.35) / FW, 1.9 / FH, 5.3 / FW, (fila - 1.1) / FH] if grafico else None
     fig = plt.figure(figsize=(FW, FH), dpi=dpi, facecolor=fondo)
     a = fig.add_axes(axr); a.set_xlim(x0, x1); a.set_ylim(y0, y1); a.set_aspect("equal"); a.axis("off")
@@ -215,9 +219,9 @@ def generar_capacidad(provincia, salida=None, carpeta_datos="datos_sgn", dpi=200
         L_ax.text(leg_x + 0.46, yy + 0.19, "\n".join(ls), fontsize=7.4, va="top", color="#555", linespacing=1.2)
         yy += ah + sep
     if grafico and gr: _grafico(fig, gr, clases, huella, km2_prov, f"Edificios: {huella['fuente']}; cada edificio se asigna por su centroide." if huella else "")
-    pie_txt = pie if pie is not None else f"{autor} | Datos: {FUENTE_CAP}; edificios: Overture Maps/OpenStreetMap; límites provinciales del IGN."
+    pie_txt = pie if pie is not None else f"{autor} | Datos: {FUENTE_CAP}" + ("; edificios: Overture Maps/OpenStreetMap" if (grafico or construida) else "") + "; límites provinciales del IGN."
     extra_f = [s_ for cond, s_ in ((pueblos or picos or montanas, "poblados/cimas: GeoNames"), (rios, "ríos: OpenStreetMap"), (relieve, "relieve: " + ("DEM propio" if dem else "Copernicus GLO-30"))) if cond]
-    if extra_f: pie_txt += " Además: " + ", ".join(extra_f) + "."
+    if extra_f: pie_txt = pie_txt.rstrip() + ("" if pie_txt.rstrip()[-1:] in ".!" else ".") + " Además: " + ", ".join(extra_f) + "."
     pie_lin = textwrap.wrap(pie_txt, 170) or [""]
     for k_, l_ in enumerate(pie_lin[:3]):
         fig.text(0.5, (0.35 + 0.22 * (len(pie_lin[:3]) - 1) / 2 - 0.22 * k_) / FH, l_, ha="center", va="center", fontsize=7.2, color="#444")
@@ -264,7 +268,7 @@ def generar_capacidad_3d(provincia, salida=None, trabajo="trabajo_capacidad", au
 
 if __name__ == "__main__":
     import argparse
-    ap = argparse.ArgumentParser(description="Mapa de capacidad productiva por provincia + gráfico de huella edificada por clase de suelo")
+    ap = argparse.ArgumentParser(description="Mapa de capacidad productiva por provincia (opcional: gráfico de huella edificada por clase de suelo)")
     ap.add_argument("provincia"); ap.add_argument("--salida"); ap.add_argument("--dpi", type=int, default=200)
     ap.add_argument("--pueblos", type=int, default=0, help="n.º de poblados"); ap.add_argument("--picos", type=int, default=0); ap.add_argument("--montanas", type=int, default=0)
     ap.add_argument("--gpu", action="store_true", help="calcula el relieve sombreado en la GPU (CuPy) si hay"); ap.add_argument("--rios", action="store_true"); ap.add_argument("--construida", action="store_true", help="dibuja la mancha de edificios sobre el mapa")
@@ -272,10 +276,10 @@ if __name__ == "__main__":
     ap.add_argument("--exageracion", type=float, default=2.0); ap.add_argument("--dem", help="GeoTIFF propio (varios con «;»)")
     ap.add_argument("--3d", dest="tres_d", action="store_true", help="mapa 3D con Blender (como el de geología)"); ap.add_argument("--ancho", type=int, default=3000); ap.add_argument("--muestras", type=int, default=32)
     ap.add_argument("--blender", help="ruta al ejecutable de Blender (3D)"); ap.add_argument("--autor", default="Elaborado por Claude")
-    ap.add_argument("--sin-grafico", action="store_true"); ap.add_argument("--datos", default="datos_sgn"); ap.add_argument("--capacidad", help="ruta de capacidad_productiva.gpkg")
+    ap.add_argument("--huella", action="store_true", help="añade el gráfico de huella edificada por clase (descarga edificios; más lento)"); ap.add_argument("--datos", default="datos_sgn"); ap.add_argument("--capacidad", help="ruta de capacidad_productiva.gpkg")
     a_ = ap.parse_args()
     if a_.tres_d:
         generar_capacidad_3d(a_.provincia, salida=a_.salida, ancho=a_.ancho, muestras=a_.muestras, gpu=a_.gpu, blender=a_.blender, autor=a_.autor, ruta_capacidad=a_.capacidad); raise SystemExit(0)
     generar_capacidad(a_.provincia, salida=a_.salida, carpeta_datos=a_.datos, dpi=a_.dpi, pueblos=a_.pueblos, picos=a_.picos, montanas=a_.montanas, rios=a_.rios,
-                      construida=a_.construida, grafico=not a_.sin_grafico, ruta_capacidad=a_.capacidad, gpu=a_.gpu,
+                      construida=a_.construida, grafico=a_.huella, ruta_capacidad=a_.capacidad, gpu=a_.gpu,
                       relieve=a_.relieve, transparencia=a_.transparencia, exageracion=a_.exageracion, dem=a_.dem)

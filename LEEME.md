@@ -58,20 +58,20 @@ Todo vive en `capas_geo.py`. GeoNames (pueblos/picos/montañas) y los edificios/
 Línea de comandos: `python mapa_geologia.py "La Vega" --pueblos 6 --picos 4 --montanas 3 --rios --construida`.
 
 
-## Mapa de capacidad productiva + huella edificada por clase de suelo (nuevo)
+## Mapa de capacidad productiva (y, opcional, huella edificada por clase de suelo)
 
-Tercer tipo de mapa del panel («Capacidad productiva + huella»; el 3D es el cuarto, ver más abajo) y módulo `mapa_capacidad.py`. Pinta la provincia con las clases de capacidad productiva (I–VIII y lagos) de `capacidad_productiva.gpkg` (todo el país, EPSG:32619; si el archivo no está junto a los scripts se baja de Drive una sola vez) y añade:
+Tercer tipo de mapa del panel («Capacidad productiva»; el 3D es el cuarto, ver más abajo) y módulo `mapa_capacidad.py`. Pinta la provincia con las clases de capacidad productiva (I–VIII y lagos) de `capacidad_productiva.gpkg` (todo el país, EPSG:32619; si el archivo no está junto a los scripts se baja de Drive una sola vez) y añade:
 
 - **Leyenda** con la descripción corta de cada clase y su % del área de la provincia.
-- **Gráfico «Huella edificada sobre cada clase de suelo»**: por clase, una barra gris (% del área de la provincia) frente a una barra de color (% de la huella edificada), con km² de huella, n.º de edificios y % de la clase que está edificado. Cada edificio (Overture Maps; respaldo OpenStreetMap) cuenta en la clase donde cae su centroide.
-- **Capas activables**: pueblos, picos, montañas, ríos y huella construida (mancha de edificios sobre el mapa); las mismas casillas del mapa geológico plano. El gráfico de huella se calcula siempre.
+- **Gráfico «Huella edificada sobre cada clase de suelo» (opcional, apagado por defecto)**: se activa con la casilla «Gráfico: huella edificada sobre cada clase de suelo» del panel (`grafico=True`, `--huella`); descarga los edificios de la provincia, así que tarda más. Por clase, una barra gris (% del área de la provincia) frente a una barra de color (% de la huella edificada), con km² de huella, n.º de edificios y % de la clase que está edificado. Cada edificio (Overture Maps; respaldo OpenStreetMap) cuenta en la clase donde cae su centroide.
+- **Capas activables**: pueblos, picos, montañas, ríos y huella construida (mancha de edificios sobre el mapa); las mismas casillas del mapa geológico plano. Es independiente del gráfico de huella por clase.
 - **Relieve y transparencia**: casilla «Relieve (DEM Copernicus GLO-30) bajo la capa», control de **transparencia de la capa** (0–90 %; al activar el relieve sube sola a 40 %) y exageración vertical (1–6). El DEM se baja por mosaicos de 1° (≈30 MB c/u) a `datos_sgn/copernicus/` una sola vez; con `dem="ruta*.tif"` puedes usar tu propio DEM.
-- Salidas: PNG + GeoPackage (una fila por clase con `area_km2`, `huella_km2` y edificios; superficies en km²) + CSV `_huella_por_clase.csv`.
+- Salidas: PNG + GeoPackage (una fila por clase con `area_km2` y `pct_area`; superficies en km²) + CSV `_clases.csv`. Con el gráfico de huella, el GeoPackage y el CSV (`_huella_por_clase.csv`) añaden `huella_km2`, edificios y % de la clase edificado.
 
 Las descripciones de clase son el resumen estándar de las clases agrológicas; el archivo solo trae el código de clase. Los créditos del pie de este tipo de mapa se arman con los campos del panel de créditos (Elaboración, Límites, Pie completo); la fuente de datos y la nota se ponen solas.
 
-Línea de comandos: `python mapa_capacidad.py "La Vega" --pueblos 6 --picos 4 --montanas 3 --rios --construida` (`--sin-grafico`, `--dpi`, `--capacidad ruta.gpkg`, `--relieve --transparencia 40 --exageracion 2.5 --dem ruta.tif`).
-En Python: `import mapa_capacidad as mcap; mcap.generar_capacidad("La Vega", pueblos=6, rios=True, relieve=True, transparencia=40)`.
+Línea de comandos: `python mapa_capacidad.py "La Vega" --pueblos 6 --picos 4 --montanas 3 --rios --construida` (`--huella` (añade el gráfico de huella por clase), `--dpi`, `--capacidad ruta.gpkg`, `--relieve --transparencia 40 --exageracion 2.5 --dem ruta.tif`).
+En Python: `import mapa_capacidad as mcap; mcap.generar_capacidad("La Vega", pueblos=6, rios=True, relieve=True, transparencia=40)`; con el gráfico de huella: `grafico=True`.
 
 ## Capacidad productiva en 3D (nuevo)
 
