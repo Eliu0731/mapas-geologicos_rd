@@ -125,8 +125,8 @@ def generar_plano(provincia, salida=None, carpeta_datos="datos_sgn", dpi=200, gp
     uni = plano["unidades"]; pct = _pct(plano, geom)
     x0, y0, x1, y1 = geom.bounds; w, h0 = x1 - x0, y1 - y0; h = h0 * 1.10; y0 -= 0.10 * h0; asp = w / h   # 10 % extra abajo para la barra de escala
     # distribución: leyenda a la derecha si la provincia es alta, debajo si es ancha
-    nleg = [len(_nombre_largo(u, 52).split("\n")) for u in uni]
-    alto = [0.18 + 0.19 * n for n in nleg]; sep = 0.12
+    nleg = [len(_nombre_largo(u, 46).split("\n")) for u in uni]
+    alto = [0.22 + 0.225 * n for n in nleg]; sep = 0.14
     if asp < 1.05:
         FW, mapw = 15.0, 8.4; maph = mapw / asp; FH = max(maph + 3.0, 2.9 + sum(alto) + sep * len(uni) + 1.0)
         ax = [0.5 / FW, 1.0 - (2.0 + maph) / FH, mapw / FW, maph / FH]; legx, legy0, legw = (mapw + 1.1) / FW, 1.0 - 2.4 / FH, (FW - mapw - 1.6) / FW
@@ -157,19 +157,19 @@ def generar_plano(provincia, salida=None, carpeta_datos="datos_sgn", dpi=200, gp
     bx, by = x0 + 0.02 * w, y0 + 0.035 * h
     a.plot([bx, bx + L * 1000], [by, by], color="#222", lw=2.2, solid_capstyle="butt", clip_on=False)
     for k in range(5): a.plot([bx + L * 1000 * k / 4] * 2, [by - 0.007 * h, by + 0.007 * h], color="#222", lw=1, clip_on=False)
-    a.text(bx + L * 500, by - 0.014 * h, f"{L} km", ha="center", va="top", fontsize=9, color="#222", clip_on=False)
+    a.text(bx + L * 500, by - 0.014 * h, f"{L} km", ha="center", va="top", fontsize=10.5, color="#111", clip_on=False)
     a.annotate("", xy=(x1 - 0.03 * w, y1 + 0.005 * h0), xytext=(x1 - 0.03 * w, y1 - 0.07 * h0), arrowprops=dict(arrowstyle="-|>", color="#222", lw=1.6), annotation_clip=False)
     a.text(x1 - 0.03 * w, y1 + 0.012 * h0, "N", ha="center", va="bottom", fontsize=12, fontweight="bold", color="#222", clip_on=False)
     # título
     fig.text(0.5, 1 - 0.55 / FH, titulo if titulo else nombre, ha="center", va="center", fontsize=34, fontweight="bold", color="#111")
     fig.text(0.5, 1 - 1.15 / FH, (subtitulo if subtitulo is not None else "Mapa geológico"), ha="center", va="center", fontsize=15, color="#222")
-    fig.text(0.5, 1 - 1.55 / FH, (subtitulo2 if subtitulo2 is not None else f"escala de origen 1:250 000 · plano provincial SGN 1:100 000" + (" (DN: 1:50 000)" if plano["escala"] < 60000 else "")), ha="center", va="center", fontsize=10, color="#555")
+    fig.text(0.5, 1 - 1.55 / FH, (subtitulo2 if subtitulo2 is not None else f"escala de origen 1:250 000 · plano provincial SGN 1:100 000" + (" (DN: 1:50 000)" if plano["escala"] < 60000 else "")), ha="center", va="center", fontsize=11.5, color="#333")
     # leyenda
     L_ax = fig.add_axes([legx, 0.0, legw, 1.0], facecolor="none"); L_ax.axis("off"); L_ax.set_xlim(0, legw * FW); L_ax.set_ylim(0, FH)
     y = legy0 * FH if not leg_en_pie else (legy0 * FH)
     ncol = 2 if leg_en_pie else 1; colw = legw * FW / ncol
-    L_ax.text(0, y + 0.35, "Leyenda (unidades del plano del SGN)", fontsize=12, fontweight="bold", color="#111", va="bottom")
-    L_ax.text(legw * FW, y + 0.35, "% del área", fontsize=9, color="#555", va="bottom", ha="right") if not leg_en_pie else None
+    L_ax.text(0, y + 0.35, "Leyenda (unidades del plano del SGN)", fontsize=14, fontweight="bold", color="#111", va="bottom")
+    L_ax.text(legw * FW, y + 0.35, "% del área", fontsize=10.5, color="#333", va="bottom", ha="right") if not leg_en_pie else None
     if leg_en_pie:                                    # dos columnas, mismo reparto de alturas
         mitad = sum(alto) / 2; acum, corte = 0, len(uni)
         for i, hh in enumerate(alto):
@@ -181,16 +181,16 @@ def generar_plano(provincia, salida=None, carpeta_datos="datos_sgn", dpi=200, gp
         yy = y
         for i in idx:
             u = uni[i]; xo = ci * colw
-            L_ax.add_patch(Rectangle((xo, yy - 0.34), 0.42, 0.26, facecolor=u["color"], edgecolor="#777", lw=0.5))
-            L_ax.text(xo + 0.55, yy - 0.06, _nombre_largo(u, 52), fontsize=8.6, va="top", color="#1a1a1a", linespacing=1.15)
-            L_ax.text(xo + colw - 0.15, yy - 0.06, f"{pct[i]:.1f} %".replace(".", ","), fontsize=8.6, va="top", ha="right", color="#555")
+            L_ax.add_patch(Rectangle((xo, yy - 0.38), 0.46, 0.30, facecolor=u["color"], edgecolor="#666", lw=0.6))
+            L_ax.text(xo + 0.62, yy - 0.06, _nombre_largo(u, 46), fontsize=10.2, va="top", color="#111", linespacing=1.18)
+            L_ax.text(xo + colw - 0.15, yy - 0.06, f"{pct[i]:.1f} %".replace(".", ","), fontsize=10.2, fontweight="bold", va="top", ha="right", color="#222")
             yy -= alto[i] + sep
     pie_txt = pie if pie is not None else f"{autor} | Datos: {FUENTE}; límites provinciales del IGN. Los límites internos pueden ser aproximados (escala del mapa original)."
     extra_f = [s for cond, s in ((pueblos or picos or montanas, "poblados/cimas: GeoNames"), (rios, "ríos: OpenStreetMap"), (construida, "edificios: Overture Maps/OSM")) if cond]
     if extra_f: pie_txt += " Además: " + ", ".join(extra_f) + "."
-    pie_lin = textwrap.wrap(pie_txt, 170) or [""]                                    # varias líneas si es largo
+    pie_lin = textwrap.wrap(pie_txt, 140) or [""]                                    # varias líneas si es largo
     for k_, l_ in enumerate(pie_lin[:3]):
-        fig.text(0.5, (0.35 + 0.22 * (len(pie_lin[:3]) - 1) / 2 - 0.22 * k_) / FH, l_, ha="center", va="center", fontsize=7.2, color="#444")
+        fig.text(0.5, (0.35 + 0.22 * (len(pie_lin[:3]) - 1) / 2 - 0.22 * k_) / FH, l_, ha="center", va="center", fontsize=8.8, color="#222")
     fig.savefig(salida, dpi=dpi, facecolor=fondo); plt.close(fig)
     if gpkg: exportar_gpkg(plano, geom, os.path.splitext(salida)[0] + ".gpkg")
     print("listo:", salida); return salida

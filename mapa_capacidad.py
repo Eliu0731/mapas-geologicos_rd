@@ -29,7 +29,7 @@ CLASES = {
     "VI":  ("#ea8a3e", "No arable; pasto y bosque, limitaciones severas"),
     "VII": ("#b5552b", "No arable; bosque o protección, limitaciones muy severas"),
     "VIII": ("#7d7d7d", "Sin uso productivo; conservación y protección"),
-    "L":   ("#6fb3e0", "Lagos y lagunas"),
+    "L":   ("#6fb3e0", "Cuerpos de agua; no se clasifica el suelo"),
     "S":   ("#e3e3e3", "Sin clasificar"),
 }
 
@@ -96,9 +96,9 @@ def _grafico(fig, rect, clases, huella, km2_prov, nota_fuente):
     """Barras emparejadas por clase: % del área de la provincia (gris) frente a % de la huella edificada (color de la clase)."""
     ax = fig.add_axes(rect, facecolor="none")
     for s_ in ("top", "right", "left"): ax.spines[s_].set_visible(False)
-    ax.spines["bottom"].set_color("#999"); ax.tick_params(axis="y", length=0, labelsize=9); ax.tick_params(axis="x", labelsize=8, colors="#666")
-    ax.set_title("Huella edificada sobre cada clase de suelo", loc="left", fontsize=11.5, fontweight="bold", color="#111", pad=40)
-    ax.text(0, 1.012, "barra gris: % del área de la provincia\nbarra de color: % de la huella edificada", transform=ax.transAxes, fontsize=7.8, color="#555", va="bottom", linespacing=1.25)
+    ax.spines["bottom"].set_color("#777"); ax.tick_params(axis="y", length=0, labelsize=11.5); ax.tick_params(axis="x", labelsize=9.5, colors="#333")
+    ax.set_title("Huella edificada sobre cada clase de suelo", loc="left", fontsize=13.5, fontweight="bold", color="#111", pad=46)
+    ax.text(0, 1.012, "barra gris: % del área de la provincia\nbarra de color: % de la huella edificada", transform=ax.transAxes, fontsize=9.2, color="#333", va="bottom", linespacing=1.3)
     if huella is None:
         ax.set_xticks([]); ax.set_yticks([]); ax.spines["bottom"].set_visible(False)
         ax.text(0.5, 0.5, "Sin datos de edificios\n(no hubo conexión con Overture Maps / OpenStreetMap)", ha="center", va="center", transform=ax.transAxes, fontsize=9, color="#777")
@@ -110,16 +110,16 @@ def _grafico(fig, rect, clases, huella, km2_prov, nota_fuente):
         nn, hh = huella["filas"].get(k, (0, 0.0)); ph = 100 * hh / tot_km2; xmax = max(xmax, pa, ph)
         ax.barh(i - 0.2, pa, height=0.36, color="#c9c9c9", zorder=2)
         ax.barh(i + 0.2, ph, height=0.36, color=CLASES[k][0], edgecolor="#555", linewidth=0.4, zorder=2)
-    ax.set_xlim(0, xmax * 1.85); ax.set_ylim(n - 0.4, -0.7); ax.set_yticks(range(n)); ax.set_yticklabels([_rotulo(f[0]).replace("Clase ", "").replace("Lagos y lagunas", "Lagos").replace("Sin clasificar", "s/c") for f in filas], fontweight="bold")
+    ax.set_xlim(0, xmax * 2.0); ax.set_ylim(n - 0.4, -0.7); ax.set_yticks(range(n)); ax.set_yticklabels([_rotulo(f[0]).replace("Clase ", "").replace("Lagos y lagunas", "Lagos").replace("Sin clasificar", "s/c") for f in filas], fontweight="bold")
     paso = 5 if xmax <= 25 else 10 if xmax <= 60 else 20; ax.set_xticks(np.arange(0, xmax * 1.05 + 1e-9, paso)); ax.xaxis.set_major_formatter(lambda v, _: f"{v:.0f} %"); ax.grid(axis="x", color="#e6e6e6", lw=0.6, zorder=0); ax.set_axisbelow(True)
     for i, (k, pa, km2_cl) in enumerate(filas):
         nn, hh = huella["filas"].get(k, (0, 0.0)); ph = 100 * hh / tot_km2
         ocup = (100 * hh / km2_cl) if km2_cl > 0 else float("nan")
-        ax.text(pa + xmax * 0.02, i - 0.2, f"{_num(pa, 1)} %", va="center", fontsize=7.2, color="#777")
+        ax.text(pa + xmax * 0.02, i - 0.2, f"{_num(pa, 1)} %", va="center", fontsize=9, color="#444")
         sub = f"{_num(nn)} edif." + (f" · {_num(ocup, 2)} % de la clase" if ocup == ocup else "")
-        ax.text(ph + xmax * 0.02, i + 0.2, f"{_num(ph, 1)} % · {_num(hh, 3 if hh < 0.1 else 2 if hh < 10 else 1 if hh < 100 else 0)} km²", va="center", fontsize=7.8, color="#111", fontweight="bold")
-        ax.text(ph + xmax * 0.02, i + 0.47, sub, va="center", fontsize=6.4, color="#666")
-    ax.text(0, -0.2 / max(1, n) - 0.10, f"Total: {_num(huella['n'])} edificios · {_num(huella['km2'], 1)} km² de huella\n{nota_fuente}", transform=ax.transAxes, fontsize=7.4, color="#444", va="top", linespacing=1.3)
+        ax.text(ph + xmax * 0.02, i + 0.2, f"{_num(ph, 1)} % · {_num(hh, 3 if hh < 0.1 else 2 if hh < 10 else 1 if hh < 100 else 0)} km²", va="center", fontsize=9.8, color="#111", fontweight="bold")
+        ax.text(ph + xmax * 0.02, i + 0.5, sub, va="center", fontsize=8, color="#333")
+    ax.text(0, -0.2 / max(1, n) - 0.10, f"Total: {_num(huella['n'])} edificios · {_num(huella['km2'], 1)} km² de huella\n{nota_fuente}", transform=ax.transAxes, fontsize=9, color="#333", va="top", linespacing=1.3)
     return ax
 
 
@@ -161,9 +161,9 @@ def generar_capacidad(provincia, salida=None, carpeta_datos="datos_sgn", dpi=200
     leyenda = [(c["color"], _rotulo(c["k"]), c["desc"], c["pct"]) for c in clases] + ([("#e3e3e3", "Sin clasificar", "Sin dato en la capa", pct_sin)] if pct_sin >= 0.5 else [])
     nfil = len(clases) + (1 if huella and "S" in huella["filas"] else 0)
     x0, y0, x1, y1 = geom.bounds; w, h0 = x1 - x0, y1 - y0; h = h0 * 1.10; y0 -= 0.10 * h0; asp = w / h
-    ancho_txt = 44 if asp < 1.05 else 60
-    lin = [textwrap.wrap(d, ancho_txt) or [""] for _, _, d, _ in leyenda]; alto_l = [0.21 + 0.155 * len(l) for l in lin]; sep = 0.10
-    leg_h = 0.55 + sum(alto_l) + sep * len(leyenda); graf_h = (0.62 * nfil + 2.0) if grafico else 0.0
+    ancho_txt = 46 if asp < 1.05 else 56
+    lin = [textwrap.wrap(d, ancho_txt) or [""] for _, _, d, _ in leyenda]; alto_l = [0.27 + 0.19 * len(l) for l in lin]; sep = 0.12
+    leg_h = 0.65 + sum(alto_l) + sep * len(leyenda); graf_h = (0.76 * nfil + 2.2) if grafico else 0.0
     if asp < 1.05:                                                             # provincia alta: mapa a la izquierda, leyenda y gráfico a la derecha
         FW, mapw = 15.0, 8.4; maph = mapw / asp; FH = max(maph + 3.0, 2.3 + leg_h + 0.3 + graf_h + 1.6)
         axr = [0.5 / FW, 1.0 - (2.0 + maph) / FH, mapw / FW, maph / FH]
@@ -201,30 +201,30 @@ def generar_capacidad(provincia, salida=None, carpeta_datos="datos_sgn", dpi=200
     bx, by = x0 + 0.02 * w, y0 + 0.035 * h
     a.plot([bx, bx + L * 1000], [by, by], color="#222", lw=2.2, solid_capstyle="butt", clip_on=False)
     for k in range(5): a.plot([bx + L * 1000 * k / 4] * 2, [by - 0.007 * h, by + 0.007 * h], color="#222", lw=1, clip_on=False)
-    a.text(bx + L * 500, by - 0.014 * h, f"{L} km", ha="center", va="top", fontsize=9, color="#222", clip_on=False)
+    a.text(bx + L * 500, by - 0.014 * h, f"{L} km", ha="center", va="top", fontsize=10.5, color="#111", clip_on=False)
     a.annotate("", xy=(x1 - 0.03 * w, y1 + 0.005 * h0), xytext=(x1 - 0.03 * w, y1 - 0.07 * h0), arrowprops=dict(arrowstyle="-|>", color="#222", lw=1.6), annotation_clip=False)
     a.text(x1 - 0.03 * w, y1 + 0.012 * h0, "N", ha="center", va="bottom", fontsize=12, fontweight="bold", color="#222", clip_on=False)
     fig.text(0.5, 1 - 0.55 / FH, titulo if titulo else nombre, ha="center", va="center", fontsize=34, fontweight="bold", color="#111")
     fig.text(0.5, 1 - 1.15 / FH, subtitulo if subtitulo is not None else "Capacidad productiva de los suelos", ha="center", va="center", fontsize=15, color="#222")
     fig.text(0.5, 1 - 1.55 / FH, subtitulo2 if subtitulo2 is not None else f"{_num(km2_prov, 1)} km² · clases agrológicas I–VIII" + (f" · {_num(huella['n'])} edificios analizados" if huella else ""),
-             ha="center", va="center", fontsize=10, color="#555")
+             ha="center", va="center", fontsize=11.5, color="#333")
     L_ax = fig.add_axes([0, 0, 1, 1], facecolor="none"); L_ax.axis("off"); L_ax.set_xlim(0, FW); L_ax.set_ylim(FH, 0)   # coordenadas en pulgadas, y hacia abajo
     yy = leg_top
-    L_ax.text(leg_x, yy, "Capacidad productiva del suelo", fontsize=12, fontweight="bold", color="#111", va="bottom")
-    L_ax.text(leg_x + leg_w, yy, "% del área", fontsize=9, color="#555", va="bottom", ha="right"); yy += 0.12
+    L_ax.text(leg_x, yy, "Capacidad productiva del suelo", fontsize=14, fontweight="bold", color="#111", va="bottom")
+    L_ax.text(leg_x + leg_w, yy, "% del área", fontsize=10.5, color="#333", va="bottom", ha="right"); yy += 0.16
     for (col, rot, desc, pc), ls, ah in zip(leyenda, lin, alto_l):
-        L_ax.add_patch(Rectangle((leg_x, yy + 0.02), 0.34, 0.22, facecolor="white", edgecolor="none")); L_ax.add_patch(Rectangle((leg_x, yy + 0.02), 0.34, 0.22, facecolor=col, edgecolor="#777", lw=0.5, alpha=alfa))
-        L_ax.text(leg_x + 0.46, yy + 0.02, rot, fontsize=8.8, fontweight="bold", va="top", color="#1a1a1a")
-        L_ax.text(leg_x + leg_w, yy + 0.02, f"{_num(pc, 1)} %", fontsize=8.8, va="top", ha="right", color="#555")
-        L_ax.text(leg_x + 0.46, yy + 0.19, "\n".join(ls), fontsize=7.4, va="top", color="#555", linespacing=1.2)
+        L_ax.add_patch(Rectangle((leg_x, yy + 0.02), 0.40, 0.27, facecolor="white", edgecolor="none")); L_ax.add_patch(Rectangle((leg_x, yy + 0.02), 0.40, 0.27, facecolor=col, edgecolor="#666", lw=0.6, alpha=alfa))
+        L_ax.text(leg_x + 0.54, yy + 0.02, rot, fontsize=11, fontweight="bold", va="top", color="#111")
+        L_ax.text(leg_x + leg_w, yy + 0.02, f"{_num(pc, 1)} %", fontsize=11, fontweight="bold", va="top", ha="right", color="#222")
+        L_ax.text(leg_x + 0.54, yy + 0.24, "\n".join(ls), fontsize=9.2, va="top", color="#333", linespacing=1.22)
         yy += ah + sep
     if grafico and gr: _grafico(fig, gr, clases, huella, km2_prov, f"Edificios: {huella['fuente']}; cada edificio se asigna por su centroide." if huella else "")
     pie_txt = pie if pie is not None else f"{autor} | Datos: {FUENTE_CAP}" + ("; edificios: Overture Maps/OpenStreetMap" if (grafico or construida) else "") + "; límites provinciales del IGN."
     extra_f = [s_ for cond, s_ in ((pueblos or picos or montanas, "poblados/cimas: GeoNames"), (rios, "ríos: OpenStreetMap"), (relieve, "relieve: " + ("DEM propio" if dem else "Copernicus GLO-30"))) if cond]
     if extra_f: pie_txt = pie_txt.rstrip() + ("" if pie_txt.rstrip()[-1:] in ".!" else ".") + " Además: " + ", ".join(extra_f) + "."
-    pie_lin = textwrap.wrap(pie_txt, 170) or [""]
+    pie_lin = textwrap.wrap(pie_txt, 140) or [""]
     for k_, l_ in enumerate(pie_lin[:3]):
-        fig.text(0.5, (0.35 + 0.22 * (len(pie_lin[:3]) - 1) / 2 - 0.22 * k_) / FH, l_, ha="center", va="center", fontsize=7.2, color="#444")
+        fig.text(0.5, (0.35 + 0.22 * (len(pie_lin[:3]) - 1) / 2 - 0.22 * k_) / FH, l_, ha="center", va="center", fontsize=8.8, color="#222")
     fig.savefig(salida, dpi=dpi, facecolor=fondo); plt.close(fig)
     if exportar_datos: exportar(clases, huella, salida)
     print("listo:", salida); return salida
