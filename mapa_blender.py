@@ -79,8 +79,9 @@ def _comando_blender(params, blender):
 
 def generar_blender(provincia, salida=None, trabajo="trabajo_blender", anio=2024, dem=None, autor="Elaborado por Claude",
                     quitar_clases=(), ocultar_vacias=True, ancho=3600, muestras=40, azimut=60, elevacion=34, exageracion=None,
-                    sol=2.0, ambiente=0.5, gpu=False, blender=None, mostrar=True, pastel=True, render_existente=None, capa=None, limites=None, bandera=True, titulo=None, progreso=None, fondo="blanco"):
-    """ancho: px del render (3600 = alta calidad; 1800 = borrador rápido). azimut: de dónde viene el sol (60 = ENE, sombra a la izquierda;
+                    sol=2.0, ambiente=0.5, gpu=False, blender=None, mostrar=True, pastel=True, render_existente=None, capa=None, limites=None, bandera=True, titulo=None, progreso=None, fondo="blanco", capas=None):
+    """capas: None o dict(pueblos=n, picos=n, montanas=n, rios=bool, carpeta_datos="datos_sgn") = rótulos y ríos sobre el mapa (GeoNames / OpenStreetMap).
+    ancho: px del render (3600 = alta calidad; 1800 = borrador rápido). azimut: de dónde viene el sol (60 = ENE, sombra a la izquierda;
     315 = NO, sombra a la derecha-abajo). exageracion: None = automática según el relieve. gpu=True usa OptiX/CUDA si hay GPU."""
     P = progreso or (lambda f, t="": None); P(0.02, "Preparando relieve y colores…")
     mc.FUENTE_LIMITES = limites        # p. ej. dict(archivo="provincias.gpkg", campo="TOPONIMIA") para usar el IGN
@@ -124,6 +125,10 @@ def generar_blender(provincia, salida=None, trabajo="trabajo_blender", anio=2024
     par = dict(carpeta=carp, salida=out_png, ancho=ancho, muestras=muestras, paso=paso, azimut=azimut, elevacion=elevacion,
                exageracion=ex, sol=sol, ambiente=ambiente, gpu=gpu, zmin=zmin)
     json.dump(par, open(f"{carp}/params.json", "w"))
+    rotulos = []
+    if capas and (capas.get("pueblos") or capas.get("picos") or capas.get("montanas") or capas.get("rios")):
+        try: rotulos = _rotulos_3d(capas, D, slug, w2, h2, cs, paso)
+        except Exception as ex: print("  (pueblos/picos/montañas/ríos: no se pudieron colocar:", repr(ex)[:120], ")")
     if render_existente: out_png = render_existente
     else:
         cmd = _comando_blender(f"{carp}/params.json", blender)
@@ -134,7 +139,7 @@ def generar_blender(provincia, salida=None, trabajo="trabajo_blender", anio=2024
     P(0.92, "Componiendo mapa final (leyenda, título, créditos)…")
     print("render listo")
     # ---- composición final ----
-    img = _componer(out_png, titulo or provincia, anio, autor, pal, pct if pastel else None, nombres, T, bandera, fondo)
+    img = _componer(out_png, titulo or provincia, anio, autor, pal, pct if pastel else None, nombres, T, bandera, fondo, rotulos)
     img.save(salida, quality=93); print("listo:", salida, img.size); P(1.0, "Listo")
     if mostrar:
         try:
@@ -170,6 +175,78 @@ def _rasterizar_capa(capa, D):
     pal = {i + 1: tuple(c) for i, c in enumerate(capa["paleta"])}; nombres = {i + 1: n for i, n in enumerate(capa["nombres"])}
     return lc, pal, nombres, {c: 1.0 for c in pal}, capa.get("textos", {})
 
+
+
+def _rotulos_3d(capas, D, slug, w2, h2, cs, paso):
+    """Pueblos, picos, montañas y ríos como lista de dicts con posición FRACCIONAL en la imagen del render (0-1, y hacia abajo).
+    La cámara es ortográfica cenital, así que el relieve no desplaza nada: solo hay que convertir UTM -> malla -> encuadre (igual que render_bl.py)."""
+    import capas_geo as cg
+    from shapely.geometry import Polygon
+    from shapely.ops import unary_union
+    carp = capas.get("carpeta_datos", "datos_sgn"); tr = D["tr"]
+    geom = unary_union([Polygon([tr.transform(p[0], p[1]) for p in pl[0]], [[tr.transform(p[0], p[1]) for p in hole] for hole in pl[1:]]).buffer(0) for pl in D["polys"]])
+    w, h = -(-w2 // paso), -(-h2 // paso)                                   # filas/columnas de la malla (se toma 1 de cada `paso`)
+    Wm, Hm = (w - 1) * cs * paso, (h - 1) * cs * paso
+    FW, FH, cxm, cym = 1.35 * Wm, 1.12 * Hm, Wm / 2 - 0.10 * Wm, Hm / 2    # mismo encuadre que render_bl.py
+    def frac(x, y):
+        xm = (x - D["X0"]) / cs / w2 * Wm; ym = Hm - (D["Y1"] - y) / cs / h2 * Hm     # la textura de color se estira sobre toda la malla
+        return 0.5 + (xm - cxm) / FW, 0.5 - (ym - cym) / FH
+    sal = []
+    if capas.get("rios"):
+        for ln in cg.rios(geom, carp, slug):
+            sal.append(dict(tipo="rio", pts=[frac(x, y) for x, y in ln[::max(1, len(ln) // 400)]]))
+    if capas.get("montanas"):
+        for nom, x, y in cg.montanas(geom, carp, int(capas["montanas"])): sal.append(dict(tipo="montana", texto=nom, xy=frac(x, y)))
+    if capas.get("pueblos"):
+        for nom, pob, x, y in cg.pueblos(geom, carp, int(capas["pueblos"])): sal.append(dict(tipo="pueblo", texto=nom.upper(), xy=frac(x, y)))
+    if capas.get("picos"):
+        for nom, alt, x, y in cg.cimas(geom, carp, int(capas["picos"])): sal.append(dict(tipo="pico", texto=(f"{nom}\n{alt} m" if alt else nom), xy=frac(x, y)))
+    print("  capas en el 3D:", {k: sum(1 for r in sal if r["tipo"] == k) for k in ("pueblo", "pico", "montana", "rio")})
+    return sal
+
+
+def _dibujar_rotulos(img, rotulos, RW, RH, sup, S, F):
+    """Dibuja ríos (líneas suavizadas), montañas, pueblos y picos sobre el mapa 3D ya compuesto. Los rótulos llevan halo blanco y se colocan
+    (derecha, izquierda, arriba o abajo del punto) donde no pisen a otro; el render va desde la fila `sup` y mide RW×RH."""
+    dr = ImageDraw.Draw(img)
+    rios = [r for r in rotulos if r["tipo"] == "rio"]
+    if rios:                                                                # ríos a doble resolución en una máscara y luego se reducen (bordes lisos)
+        SS = 2; m = Image.new("L", (RW * SS, RH * SS), 0); dm = ImageDraw.Draw(m)
+        for r in rios:
+            pts = [(fx * RW * SS, fy * RH * SS) for fx, fy in r["pts"]]
+            if len(pts) >= 2: dm.line(pts, fill=255, width=max(2, int(11 * S * SS / 2)), joint="curve")
+        m = m.resize((RW, RH), Image.LANCZOS)
+        img.paste(Image.new("RGB", (RW, RH), (28, 90, 140)), (0, sup), m); dr = ImageDraw.Draw(img)
+    halo = max(2, int(8 * S)); ocupado = []
+    def solape(a, b): return max(0.0, min(a[2], b[2]) - max(a[0], b[0])) * max(0.0, min(a[3], b[3]) - max(a[1], b[1]))
+    def colocar(x, y, texto, fo, r_marca, relleno, centrado=False):
+        bb = dr.multiline_textbbox((0, 0), texto, font=fo, spacing=int(8 * S), stroke_width=halo); tw, th = bb[2] - bb[0], bb[3] - bb[1]; g = r_marca + 10 * S
+        if centrado: cand = [(x - tw / 2, y - th / 2)]
+        else:                                                              # 8 posiciones alrededor del punto; se elige la que menos pise (el orden es la preferencia)
+            cand = [(x + g, y - th / 2), (x - g - tw, y - th / 2), (x - tw / 2, y - g - th), (x - tw / 2, y + g),
+                    (x + g, y - g - th), (x - g - tw, y - g - th), (x + g, y + g), (x - g - tw, y + g),
+                    (x + g, y - th / 2 - 1.2 * th), (x + g, y - th / 2 + 1.2 * th)]
+        mejor = None
+        for cx, cy in cand:
+            caja = (cx, cy, cx + tw, cy + th)
+            fuera = max(0, -caja[0]) + max(0, caja[2] - RW) + max(0, sup - caja[1]) + max(0, caja[3] - (sup + RH))
+            pena = sum(solape(caja, o) for o in ocupado) + 1e6 * fuera
+            if mejor is None or pena < mejor[0] - 1e-9: mejor = (pena, cx, cy, caja)
+            if pena == 0: break
+        _, cx, cy, caja = mejor; ocupado.append(caja)
+        dr.multiline_text((cx - bb[0], cy - bb[1]), texto, font=fo, fill=relleno, spacing=int(8 * S), stroke_width=halo, stroke_fill=(255, 255, 255))
+    pos = lambda r: (r["xy"][0] * RW, sup + r["xy"][1] * RH)
+    for r in rotulos:                                                       # primero los marcadores, para que ningún rótulo caiga encima de un punto
+        if r["tipo"] == "pueblo":
+            x, y = pos(r); k = 20 * S; dr.ellipse([x - k, y - k, x + k, y + k], fill=(25, 25, 25), outline=(255, 255, 255), width=max(2, int(5 * S))); ocupado.append((x - k, y - k, x + k, y + k))
+        elif r["tipo"] == "pico":
+            x, y = pos(r); k = 28 * S; dr.polygon([(x, y - k), (x + k, y + 0.8 * k), (x - k, y + 0.8 * k)], fill=(25, 25, 25), outline=(255, 255, 255), width=max(2, int(5 * S))); ocupado.append((x - k, y - k, x + k, y + k))
+    for r in rotulos:
+        if r["tipo"] == "pico": colocar(*pos(r), r["texto"], F("Regular", 68), 28 * S, (17, 17, 17))
+    for r in rotulos:
+        if r["tipo"] == "pueblo": colocar(*pos(r), r["texto"], F("Bold", 78), 20 * S, (17, 17, 17))
+    for r in rotulos:
+        if r["tipo"] == "montana": colocar(*pos(r), r["texto"], F("Regular", 72), 0, (55, 55, 55), centrado=True)
 
 
 def _ajustar(dr, texto, F, tam, ancho_max, tam_min=0.8):
@@ -212,7 +289,7 @@ def _lineas_leyenda(dr, textos, F, tam, ancho, max_lin=3, tam_min=72):
     return salida, fo, tam_
 
 
-def _componer(src, provincia, anio, autor, pal, pct=None, nombres=None, T=None, bandera=True, fondo="blanco"):
+def _componer(src, provincia, anio, autor, pal, pct=None, nombres=None, T=None, bandera=True, fondo="blanco", rotulos=None):
     nombres = nombres or mc.NOMBRES; T = T or {}
     col_fondo, oscuro = _color_fondo(fondo)
     texto = (232, 232, 232) if oscuro else (20, 20, 20); texto_tenue = (205, 205, 205) if oscuro else (30, 30, 30)
@@ -231,6 +308,7 @@ def _componer(src, provincia, anio, autor, pal, pct=None, nombres=None, T=None, 
     leg_h = 365 + sum(alto_f)
     sup, inf = int((1150 if (pct and bandera) else 900) * S), int((570 + leg_h + (150 if pct else 0)) * S); CW, CH = RW, RH + sup + inf
     img = Image.new("RGBA", (CW, CH), (*col_fondo, 255)); img.alpha_composite(r, (0, sup)); img = img.convert("RGB")
+    if rotulos: _dibujar_rotulos(img, rotulos, RW, RH, sup, S, F)
     dr = ImageDraw.Draw(img)
     centro = lambda t, y, fo, fill=texto: dr.text(((CW - dr.textlength(t, font=fo)) / 2, y * S), t, font=fo, fill=fill)
     centro(provincia, 140, F("Bold", 300)); centro(T.get("sub1", "Mapa de cobertura del suelo"), 500, F("Regular", 95)); (centro(T.get("sub2", str(anio)), 625, F("Regular", 95)) if T.get("sub2", str(anio)) else None)
@@ -246,8 +324,16 @@ def _componer(src, provincia, anio, autor, pal, pct=None, nombres=None, T=None, 
         borde = ((60, 60, 60) if oscuro else (225, 225, 225)) if bajo_contraste else None
         dr.rectangle([lx, y, lx + 173 * S, y + 82 * S], fill=pal[c], outline=borde)
         for j, t_ in enumerate(lin_l[k]): dr.text((lx + 235 * S, y - 8 * S + j * tam_l * 1.12 * S), t_, font=f_l, fill=texto)
-    pie_t, pie_f = _ajustar(dr, T.get("pie") or f"{autor} | Datos: Esri Land Cover {anio} (Sentinel-2, 10 m) y Copernicus GLO-30 | Render: Blender (Cycles)", F, 68, CW - 160 * S, tam_min=0.6)   # un pie largo se encoge para caber
-    centro(pie_t, (CH / S) - 150, pie_f, fill=texto_tenue)
+    pie_base = T.get("pie") or f"{autor} | Datos: Esri Land Cover {anio} (Sentinel-2, 10 m) y Copernicus GLO-30 | Render: Blender (Cycles)"
+    extra = [t for cond, t in ((any(r["tipo"] in ("pueblo", "pico", "montana") for r in (rotulos or [])), "poblados/cimas: GeoNames"), (any(r["tipo"] == "rio" for r in (rotulos or [])), "ríos: OpenStreetMap")) if cond]
+    if extra: pie_base = pie_base.rstrip(" .") + ". Además: " + ", ".join(extra) + "."
+    pie_t, pie_f = _ajustar(dr, pie_base, F, 68, CW - 160 * S, tam_min=0.84)   # un pie largo se encoge un poco para caber…
+    if pie_t != pie_base:                                                       # …y si aun así no cabe, pasa a dos líneas (sin recortar nada)
+        fo2 = F("Regular", 60); l2, ok2 = _envolver(dr, pie_base, fo2, CW - 160 * S, 2)
+        if ok2:
+            for j, t2 in enumerate(l2): centro(t2, (CH / S) - 150 - 38 * (len(l2) - 1) + 76 * j, fo2, fill=texto_tenue)
+        else: pie_t, pie_f = _ajustar(dr, pie_base, F, 68, CW - 160 * S, tam_min=0.6); centro(pie_t, (CH / S) - 150, pie_f, fill=texto_tenue)
+    else: centro(pie_t, (CH / S) - 150, pie_f, fill=texto_tenue)
     return img
 
 

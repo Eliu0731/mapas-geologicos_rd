@@ -29,7 +29,7 @@ def generar_una(provincia, tipo, calidad, creditos, titulo=None, subtitulo=None,
     """Genera UN mapa y devuelve la lista de archivos creados. `creditos` = dict con las claves de CREDITOS_BASE.
     tipo: "plano" (geología), "capacidad" (capacidad productiva; con huella=True, más el gráfico de huella edificada por clase de suelo), "3d" (geología en Blender)
     o "capacidad3d" (capacidad productiva en Blender, igual que el 3D de geología).
-    pueblos/picos/montanas/rios/construida: capas opcionales, solo para los mapas planos (geología y capacidad; el 3D no las admite todavía).
+    pueblos/picos/montanas/rios: capas opcionales en todos los tipos (en el 3D se dibujan sobre el relieve); construida (huella de edificios): solo en los mapas planos.
     relieve/transparencia/exageracion/huella: solo para tipo="capacidad" (relieve sombreado bajo la capa; % de transparencia de la capa; exageración vertical).
     fondo: solo para el mapa 3D (nombre de mapa_blender.FONDOS o tupla (r,g,b))."""
     P = progreso or (lambda f, t="": None)
@@ -56,11 +56,12 @@ def generar_una(provincia, tipo, calidad, creditos, titulo=None, subtitulo=None,
         k3 = kw("3d")
         if c["datos_3d"] == CREDITOS_BASE["datos_3d"]: k3["datos"] = "Capacidad productiva de los suelos y Copernicus GLO-30"      # si editaste «Datos (mapa 3D)», se respeta tu texto
         mcap.generar_capacidad_3d(provincia, salida=sal, autor=c["elaboracion"], ancho=ancho, muestras=muestras, gpu=gpu, blender=blender, trabajo="trabajo",
+                                  pueblos=pueblos, picos=picos, montanas=montanas, rios=rios, carpeta_datos=carpeta_datos,
                                   pie=armar_creditos("3d", **k3), titulo=titulo or None, subtitulo=subtitulo, subtitulo2=subtitulo2, progreso=progreso, fondo=fondo)
         return [sal]
     sal = os.path.join(carpeta, f"mapa_{_slug(provincia)}_geologia_blender.jpg")
     generar_geologia(provincia, salida=sal, carpeta_datos=carpeta_datos, autor=c["elaboracion"], ancho=ancho, muestras=muestras, gpu=gpu, blender=blender,
-                     trabajo="trabajo", pie=armar_creditos("3d", **kw("3d")), titulo=titulo or None, subtitulo=subtitulo, subtitulo2=subtitulo2, progreso=progreso, fondo=fondo)
+                     pueblos=pueblos, picos=picos, montanas=montanas, rios=rios, trabajo="trabajo", pie=armar_creditos("3d", **kw("3d")), titulo=titulo or None, subtitulo=subtitulo, subtitulo2=subtitulo2, progreso=progreso, fondo=fondo)
     return [sal]
 
 
@@ -112,7 +113,7 @@ def mostrar(carpeta="salidas_geologia"):
     cb_montanas = W.Checkbox(value=False, description="Montañas", indent=False)
     cb_rios = W.Checkbox(value=False, description="Ríos", indent=False)
     cb_construida = W.Checkbox(value=False, description="Huella construida", indent=False)
-    capas_lbl = W.HTML("<span style='font:12px sans-serif;color:#555'>Capas opcionales (solo mapa plano; GeoNames / OpenStreetMap / Overture Maps):</span>")
+    capas_lbl = W.HTML("<span style='font:12px sans-serif;color:#555'>Capas opcionales (GeoNames / OpenStreetMap / Overture Maps):</span>")
     capas_fila = W.HBox([cb_pueblos, cb_picos, cb_montanas, cb_rios, cb_construida])
     cb_relieve = W.Checkbox(value=False, description="Relieve (DEM Copernicus GLO-30) bajo la capa", indent=False, layout=W.Layout(width="360px"))
     sl_transp = W.IntSlider(value=0, min=0, max=90, step=5, description="Transparencia capa", readout_format="d", layout=W.Layout(width="420px"), style={"description_width": "130px"})
@@ -137,12 +138,12 @@ def mostrar(carpeta="salidas_geologia"):
         es_plano = tb_tipo.value in ("plano", "capacidad")
         if es_plano: dd_cal.options = list(CALIDAD_PLANO); dd_cal.value = "buena (200 dpi)"
         else: dd_cal.options = list(CALIDAD_3D); dd_cal.value = "borrador (1200 px, 8 muestras)"
-        capas_lbl.layout.display = capas_fila.layout.display = "" if es_plano else "none"
+        cb_construida.layout.display = "" if es_plano else "none"                     # la huella de edificios solo existe en los mapas planos
         dd_fondo.layout.display = "none" if es_plano else ""
         relieve_caja.layout.display = "" if tb_tipo.value == "capacidad" else "none"
         t_sub.value = {"plano": "Mapa geológico", "capacidad": "Capacidad productiva de los suelos", "3d": "Mapa geológico", "capacidad3d": "Capacidad productiva de los suelos"}[tb_tipo.value]
         capas_lbl.value = ("<span style='font:12px sans-serif;color:#555'>Capas opcionales (se activan y desactivan; GeoNames / OpenStreetMap / Overture Maps)"
-                           + (" · «Huella construida» dibuja los edificios sobre el mapa (es independiente del gráfico de huella por clase):" if tb_tipo.value == "capacidad" else " · solo mapa plano:") + "</span>")
+                           + (" · «Huella construida» dibuja los edificios sobre el mapa (es independiente del gráfico de huella por clase):" if tb_tipo.value == "capacidad" else (" · en el 3D se dibujan sobre el relieve:" if not es_plano else ":")) + "</span>")
     tb_tipo.observe(cambia_tipo, names="value"); cambia_tipo(None)
 
     def descargar(arch):

@@ -251,10 +251,11 @@ def capa_3d(clases, geom, km2_prov, nombre_max=44):
 
 
 def generar_capacidad_3d(provincia, salida=None, trabajo="trabajo_capacidad", autor="Elaborado por Claude", ancho=3000, muestras=32, gpu=False, blender=None,
-                         bandera=False, pastel=True, mostrar=False, subtitulo=None, subtitulo2=None, pie=None, titulo=None, progreso=None, ruta_capacidad=None, **kw):
+                         bandera=False, pastel=True, mostrar=False, subtitulo=None, subtitulo2=None, pie=None, titulo=None, progreso=None, ruta_capacidad=None,
+                         pueblos=0, picos=0, montanas=0, rios=False, carpeta_datos="datos_sgn", **kw):
     """Mapa 3D de capacidad productiva (relieve Copernicus GLO-30 + Blender/Cycles) coloreado con las clases I–VIII y lagos, con leyenda y gráfico de pastel (% del área).
     Mismo flujo y mismos parámetros que mapa_geologia.generar_geologia. ancho: px del render (3000 = alta calidad; 1200 = borrador). muestras: calidad de Cycles (32 = buena; 8-16 = rápida).
-    **kw: exageracion, azimut, elevacion, fondo, dem... (ver mapa_blender.generar_blender). Las capas de pueblos/ríos/picos no se dibujan en el 3D (igual que en geología)."""
+    **kw: exageracion, azimut, elevacion, fondo, dem... (ver mapa_blender.generar_blender). pueblos/picos/montanas = n.º de rótulos (GeoNames) y rios=True (OpenStreetMap): capas opcionales sobre el 3D, igual que en el mapa plano."""
     import mapa_blender as mb
     clases, geom, km2_prov = leer_capacidad(provincia, ruta_capacidad)
     capa = capa_3d(clases, geom, km2_prov)
@@ -263,7 +264,8 @@ def generar_capacidad_3d(provincia, salida=None, trabajo="trabajo_capacidad", au
                           pie=pie if pie is not None else f"{autor} | Datos: Capacidad productiva de los suelos y Copernicus GLO-30 | Límites: IGN | Render: Blender (Cycles)")
     return mb.generar_blender(provincia, salida or f"mapa_{mg._slug(provincia)}_capacidad_productiva_blender.jpg", trabajo=trabajo, capa=capa,
                               limites=dict(archivo=mg.ARCHIVO_LIMITES, campo="TOPONIMIA"), bandera=bandera, pastel=pastel, autor=autor, ancho=ancho,
-                              muestras=muestras, gpu=gpu, blender=blender, mostrar=mostrar, titulo=titulo or mg._bonito(provincia), progreso=progreso, **kw)
+                              muestras=muestras, gpu=gpu, blender=blender, mostrar=mostrar, titulo=titulo or mg._bonito(provincia), progreso=progreso,
+                              capas=dict(pueblos=pueblos, picos=picos, montanas=montanas, rios=rios, carpeta_datos=carpeta_datos), **kw)
 
 
 if __name__ == "__main__":
@@ -279,7 +281,8 @@ if __name__ == "__main__":
     ap.add_argument("--huella", action="store_true", help="añade el gráfico de huella edificada por clase (descarga edificios; más lento)"); ap.add_argument("--datos", default="datos_sgn"); ap.add_argument("--capacidad", help="ruta de capacidad_productiva.gpkg")
     a_ = ap.parse_args()
     if a_.tres_d:
-        generar_capacidad_3d(a_.provincia, salida=a_.salida, ancho=a_.ancho, muestras=a_.muestras, gpu=a_.gpu, blender=a_.blender, autor=a_.autor, ruta_capacidad=a_.capacidad); raise SystemExit(0)
+        generar_capacidad_3d(a_.provincia, salida=a_.salida, ancho=a_.ancho, muestras=a_.muestras, gpu=a_.gpu, blender=a_.blender, autor=a_.autor, ruta_capacidad=a_.capacidad,
+                             pueblos=a_.pueblos, picos=a_.picos, montanas=a_.montanas, rios=a_.rios, carpeta_datos=a_.datos); raise SystemExit(0)
     generar_capacidad(a_.provincia, salida=a_.salida, carpeta_datos=a_.datos, dpi=a_.dpi, pueblos=a_.pueblos, picos=a_.picos, montanas=a_.montanas, rios=a_.rios,
                       construida=a_.construida, grafico=a_.huella, ruta_capacidad=a_.capacidad, gpu=a_.gpu,
                       relieve=a_.relieve, transparencia=a_.transparencia, exageracion=a_.exageracion, dem=a_.dem)

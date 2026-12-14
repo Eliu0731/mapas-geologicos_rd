@@ -203,9 +203,11 @@ def instalar_blender(destino="blender_portable"):
 
 
 def generar_geologia(provincia, salida=None, trabajo="trabajo_geologia", carpeta_datos="datos_sgn", autor="Elaborado por Claude", ancho=3000, muestras=32,
-                     gpu=False, blender=None, bandera=False, pastel=True, mostrar=False, subtitulo=None, subtitulo2=None, plano_geom=None, pie=None, titulo=None, progreso=None, **kw):
+                     gpu=False, blender=None, bandera=False, pastel=True, mostrar=False, subtitulo=None, subtitulo2=None, plano_geom=None, pie=None, titulo=None, progreso=None,
+                     pueblos=0, picos=0, montanas=0, rios=False, **kw):
     """Mapa 3D (relieve Copernicus GLO-30 + Blender/Cycles) coloreado con las unidades del plano geológico del SGN.
-    ancho: px del render (3000 = alta calidad; 1200 = borrador). muestras: calidad de Cycles (32 = buena; 8-16 = rápida)."""
+    ancho: px del render (3000 = alta calidad; 1200 = borrador). muestras: calidad de Cycles (32 = buena; 8-16 = rápida).
+    pueblos/picos/montanas = n.º de rótulos (GeoNames) y rios=True (OpenStreetMap): capas opcionales sobre el 3D, igual que en el mapa plano."""
     import mapa_cobertura as mc, mapa_blender as mb
     plano, geom = plano_geom or leer_geologia(provincia, carpeta_datos)
     capa = sg.capa_de_plano(plano, geom, nombre_max=80)       # la leyenda 3D parte los nombres largos en hasta 3 líneas (ya no hace falta acortarlos tanto)
@@ -213,7 +215,8 @@ def generar_geologia(provincia, salida=None, trabajo="trabajo_geologia", carpeta
                           pie=pie if pie is not None else f"{autor} | Datos: SGN (mapa geológico 1:250 000) y Copernicus GLO-30 | Límites: IGN | Render: Blender (Cycles)")
     return mb.generar_blender(provincia, salida or f"mapa_{_slug(provincia)}_geologia_blender.jpg", trabajo=trabajo, capa=capa,
                               limites=dict(archivo=ARCHIVO_LIMITES, campo="TOPONIMIA"), bandera=bandera, pastel=pastel, autor=autor, ancho=ancho,
-                              muestras=muestras, gpu=gpu, blender=blender, mostrar=mostrar, titulo=titulo or _bonito(provincia), progreso=progreso, **kw)
+                              muestras=muestras, gpu=gpu, blender=blender, mostrar=mostrar, titulo=titulo or _bonito(provincia), progreso=progreso,
+                              capas=dict(pueblos=pueblos, picos=picos, montanas=montanas, rios=rios, carpeta_datos=carpeta_datos), **kw)
 
 
 def generar_todas(carpeta="salidas_geologia", lista=None, estilo="plano", saltar_existentes=True, **kw):
@@ -245,7 +248,7 @@ if __name__ == "__main__":
     a = ap.parse_args()
     capas_kw = dict(pueblos=a.pueblos, picos=a.picos, montanas=a.montanas, rios=a.rios, construida=a.construida)
     fondo = tuple(int(v) for v in a.fondo.split(",")) if "," in a.fondo else a.fondo
-    if a.tres_d: kw = dict(ancho=a.ancho, muestras=a.muestras, gpu=a.gpu, blender=a.blender, autor=a.autor, fondo=fondo)
+    if a.tres_d: kw = dict(ancho=a.ancho, muestras=a.muestras, gpu=a.gpu, blender=a.blender, autor=a.autor, fondo=fondo, pueblos=a.pueblos, picos=a.picos, montanas=a.montanas, rios=a.rios)
     else: kw = dict(dpi=a.dpi, autor=a.autor, **capas_kw)
     if a.todas: generar_todas(estilo="3d" if a.tres_d else "plano", **kw)
     elif a.provincia: (generar_geologia if a.tres_d else generar_plano)(a.provincia, salida=a.salida, **kw)

@@ -46,7 +46,7 @@ Programáticamente: `pg.generar_una(provincia, "plano"|"3d", calidad, dict_credi
 - **Barra de progreso** en la pestaña Generar: en 3D muestra la muestra de Cycles (p. ej. 9/24) y el tiempo restante estimado; en plano, las etapas. Programáticamente: `generar_una(..., progreso=lambda fraccion, texto: ...)`.
 
 ## Capas opcionales (nuevo): picos, montañas, pueblos, ríos, huella construida
-Solo para el **mapa plano** (el 3D no las admite por ahora). Todas apagadas por defecto; se activan con casillas en la pestaña Generar o con parámetros de `generar_plano(...)`:
+Pueblos, picos, montañas y ríos sirven para el **mapa plano y también para el 3D** (en el 3D se dibujan sobre el relieve, con halo blanco; la *huella construida* solo existe en el plano). Todas apagadas por defecto; se activan con casillas en la pestaña Generar o con parámetros de `generar_plano(...)`:
 - **Pueblos** (`pueblos=n`) – los *n* poblados de más población dentro de la provincia (GeoNames), con punto y nombre.
 - **Picos** (`picos=n`) – las *n* cimas más altas (GeoNames, fcode PK/MT/HLL), con triángulo, nombre y altitud cuando GeoNames la trae.
 - **Montañas** (`montanas=n`) – hasta *n* cordilleras/sierras con nombre dentro de la provincia (GeoNames, fcode MTS), en cursiva.
@@ -55,7 +55,7 @@ Solo para el **mapa plano** (el 3D no las admite por ahora). Todas apagadas por 
 
 Todo vive en `capas_geo.py`. GeoNames (pueblos/picos/montañas) y los edificios/ríos se descargan una vez y se guardan en `datos_sgn/` (no se vuelven a bajar). Si no hay red, o Overpass/Overture no responden, esa capa simplemente se omite (se avisa por consola) y el resto del mapa se genera igual. Los créditos del pie mencionan automáticamente las fuentes usadas (GeoNames, OpenStreetMap, Overture Maps) cuando alguna capa está activa.
 
-Línea de comandos: `python mapa_geologia.py "La Vega" --pueblos 6 --picos 4 --montanas 3 --rios --construida`.
+Línea de comandos: `python mapa_geologia.py "La Vega" --pueblos 6 --picos 4 --montanas 3 --rios --construida`; en 3D: `python mapa_geologia.py "La Vega" --3d --pueblos 6 --picos 4` (en Python: `generar_geologia("La Vega", pueblos=6, picos=4, ...)`; el pie añade «Además: poblados/cimas: GeoNames…»).
 
 
 ## Mapa de capacidad productiva (y, opcional, huella edificada por clase de suelo)
@@ -78,7 +78,7 @@ En Python: `import mapa_capacidad as mcap; mcap.generar_capacidad("La Vega", pue
 Cuarto tipo del panel: **«Capacidad productiva 3D (Blender)»**. Igual que el 3D de geología (relieve Copernicus GLO-30 renderizado con Blender/Cycles), pero coloreado con las clases I–VIII y lagos de `capacidad_productiva.gpkg`. Incluye leyenda por clase (con descripción corta), gráfico de pastel con el % del área, títulos y créditos editables en la pestaña **Créditos**. Si el 0,5 % o más de la provincia queda sin clasificar, aparece como una clase gris «Sin clasificar» (no se reparte entre las vecinas).
 
 - Calidad, fondo (blanco, crema, pizarra, etc.) y GPU funcionan igual que en el 3D de geología.
-- Como en el 3D de geología, no dibuja las capas de pueblos, picos, montañas ni ríos (solo el mapa plano).
+- Admite las mismas capas que el 3D de geología: pueblos, picos, montañas y ríos (`pueblos=6, picos=4, montanas=3, rios=True`; casillas del panel).
 - En Python: `import mapa_capacidad as mcap; mcap.generar_capacidad_3d("Espaillat", blender=blender, ancho=3000, muestras=32, fondo="crema")`; en el panel: `pg.generar_una("Espaillat", "capacidad3d", "alta (3000 px, 32 muestras)", creditos)`.
 - Línea de comandos: `python mapa_capacidad.py "Espaillat" --3d --ancho 3000 --muestras 32 --blender /ruta/blender`.
 - Salida: `mapa_<provincia>_capacidad_productiva_blender.jpg`.
