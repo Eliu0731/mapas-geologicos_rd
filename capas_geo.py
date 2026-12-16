@@ -241,21 +241,31 @@ def dibujar_base(a, geom, carpeta_datos, etiqueta, construida_on=False, rios_on=
             print("  (ríos: no se pudieron dibujar:", repr(e)[:90], ")")
 
 
-def dibujar_rotulos(a, geom, carpeta_datos, ancho_mapa, n_pueblos=0, n_picos=0, n_montanas=0, z=7):
-    """Pueblos, montañas y picos (con halo blanco): van sobre el límite provincial."""
+def factor_tam(tam, clave):
+    """Escala del rótulo de `clave` ("pueblos", "picos" o "montanas"). `tam`: None (1,0 = tamaño estándar), un número (para todos) o un dict por tipo."""
+    if tam is None: return 1.0
+    if isinstance(tam, (int, float)): return max(0.2, float(tam))
+    return max(0.2, float(tam.get(clave, 1.0)))
+
+
+def dibujar_rotulos(a, geom, carpeta_datos, ancho_mapa, n_pueblos=0, n_picos=0, n_montanas=0, z=7, tam=None):
+    """Pueblos, montañas y picos (con halo blanco): van sobre el límite provincial. tam = escala del texto y de los marcadores (ver factor_tam)."""
     import matplotlib.patheffects as pe
-    halo = [pe.withStroke(linewidth=2.6, foreground="white")]; w = ancho_mapa
+    w = ancho_mapa
     if n_pueblos:
+        f = factor_tam(tam, "pueblos"); halo = [pe.withStroke(linewidth=max(1.2, 2.6 * f), foreground="white")]
         for nom, pob, x, y in pueblos(geom, carpeta_datos, n_pueblos):
-            a.plot(x, y, "o", ms=4.2, mfc="#222", mec="white", mew=0.6, zorder=z)
-            a.text(x + 0.010 * w, y, nom.upper(), fontsize=7.6, fontweight="bold", color="#111", va="center", zorder=z, path_effects=halo)
+            a.plot(x, y, "o", ms=max(2.0, 4.2 * f), mfc="#222", mec="white", mew=0.6, zorder=z)
+            a.text(x + 0.010 * w * (0.5 + 0.5 * f), y, nom.upper(), fontsize=7.6 * f, fontweight="bold", color="#111", va="center", zorder=z, path_effects=halo)
     if n_montanas:
+        f = factor_tam(tam, "montanas"); halo = [pe.withStroke(linewidth=max(1.2, 2.6 * f), foreground="white")]
         for nom, x, y in montanas(geom, carpeta_datos, n_montanas):
-            a.text(x, y, nom, fontsize=8.2, style="italic", color="#3a3a3a", ha="center", va="center", zorder=z, path_effects=halo)
+            a.text(x, y, nom, fontsize=8.2 * f, style="italic", color="#3a3a3a", ha="center", va="center", zorder=z, path_effects=halo)
     if n_picos:
+        f = factor_tam(tam, "picos"); halo = [pe.withStroke(linewidth=max(1.2, 2.6 * f), foreground="white")]
         for nom, alt, x, y in cimas(geom, carpeta_datos, n_picos):
-            a.plot(x, y, "^", ms=6.5, mfc="#222", mec="white", mew=0.7, zorder=z)
-            a.text(x + 0.010 * w, y, f"{nom}\n{alt} m" if alt else nom, fontsize=7.2, color="#111", va="center", zorder=z, path_effects=halo, linespacing=1.15)
+            a.plot(x, y, "^", ms=max(3.0, 6.5 * f), mfc="#222", mec="white", mew=0.7, zorder=z)
+            a.text(x + 0.010 * w * (0.5 + 0.5 * f), y, f"{nom}\n{alt} m" if alt else nom, fontsize=7.2 * f, color="#111", va="center", zorder=z, path_effects=halo, linespacing=1.15)
 
 
 # ------------------------------------------------------------------ relieve sombreado (DEM) para poner debajo de un mapa

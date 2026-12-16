@@ -139,7 +139,7 @@ def generar_blender(provincia, salida=None, trabajo="trabajo_blender", anio=2024
     P(0.92, "Componiendo mapa final (leyenda, título, créditos)…")
     print("render listo")
     # ---- composición final ----
-    img = _componer(out_png, titulo or provincia, anio, autor, pal, pct if pastel else None, nombres, T, bandera, fondo, rotulos)
+    img = _componer(out_png, titulo or provincia, anio, autor, pal, pct if pastel else None, nombres, T, bandera, fondo, rotulos, (capas or {}).get("tam_rotulos"))
     img.save(salida, quality=93); print("listo:", salida, img.size); P(1.0, "Listo")
     if mostrar:
         try:
@@ -205,9 +205,11 @@ def _rotulos_3d(capas, D, slug, w2, h2, cs, paso):
     return sal
 
 
-def _dibujar_rotulos(img, rotulos, RW, RH, sup, S, F):
+def _dibujar_rotulos(img, rotulos, RW, RH, sup, S, F, tam=None):
     """Dibuja ríos (líneas suavizadas), montañas, pueblos y picos sobre el mapa 3D ya compuesto. Los rótulos llevan halo blanco y se colocan
     (derecha, izquierda, arriba o abajo del punto) donde no pisen a otro; el render va desde la fila `sup` y mide RW×RH."""
+    import capas_geo as cg
+    fz = lambda k: cg.factor_tam(tam, k)                                    # escala por tipo (1,0 = estándar): se elige en el panel
     dr = ImageDraw.Draw(img)
     rios = [r for r in rotulos if r["tipo"] == "rio"]
     if rios:                                                                # ríos a doble resolución en una máscara y luego se reducen (bordes lisos)
@@ -217,10 +219,11 @@ def _dibujar_rotulos(img, rotulos, RW, RH, sup, S, F):
             if len(pts) >= 2: dm.line(pts, fill=255, width=max(2, int(11 * S * SS / 2)), joint="curve")
         m = m.resize((RW, RH), Image.LANCZOS)
         img.paste(Image.new("RGB", (RW, RH), (28, 90, 140)), (0, sup), m); dr = ImageDraw.Draw(img)
-    halo = max(2, int(8 * S)); ocupado = []
+    ocupado = []
     def solape(a, b): return max(0.0, min(a[2], b[2]) - max(a[0], b[0])) * max(0.0, min(a[3], b[3]) - max(a[1], b[1]))
-    def colocar(x, y, texto, fo, r_marca, relleno, centrado=False):
-        bb = dr.multiline_textbbox((0, 0), texto, font=fo, spacing=int(8 * S), stroke_width=halo); tw, th = bb[2] - bb[0], bb[3] - bb[1]; g = r_marca + 10 * S
+    def colocar(x, y, texto, fo, r_marca, relleno, f=1.0, centrado=False):
+        halo = max(2, int(6 * S * max(f, 0.6))); esp = int(6 * S * f)
+        bb = dr.multiline_textbbox((0, 0), texto, font=fo, spacing=esp, stroke_width=halo); tw, th = bb[2] - bb[0], bb[3] - bb[1]; g = r_marca + 10 * S * f
         if centrado: cand = [(x - tw / 2, y - th / 2)]
         else:                                                              # 8 posiciones alrededor del punto; se elige la que menos pise (el orden es la preferencia)
             cand = [(x + g, y - th / 2), (x - g - tw, y - th / 2), (x - tw / 2, y - g - th), (x - tw / 2, y + g),
@@ -234,19 +237,19 @@ def _dibujar_rotulos(img, rotulos, RW, RH, sup, S, F):
             if mejor is None or pena < mejor[0] - 1e-9: mejor = (pena, cx, cy, caja)
             if pena == 0: break
         _, cx, cy, caja = mejor; ocupado.append(caja)
-        dr.multiline_text((cx - bb[0], cy - bb[1]), texto, font=fo, fill=relleno, spacing=int(8 * S), stroke_width=halo, stroke_fill=(255, 255, 255))
+        dr.multiline_text((cx - bb[0], cy - bb[1]), texto, font=fo, fill=relleno, spacing=esp, stroke_width=halo, stroke_fill=(255, 255, 255))
     pos = lambda r: (r["xy"][0] * RW, sup + r["xy"][1] * RH)
     for r in rotulos:                                                       # primero los marcadores, para que ningún rótulo caiga encima de un punto
         if r["tipo"] == "pueblo":
-            x, y = pos(r); k = 20 * S; dr.ellipse([x - k, y - k, x + k, y + k], fill=(25, 25, 25), outline=(255, 255, 255), width=max(2, int(5 * S))); ocupado.append((x - k, y - k, x + k, y + k))
+            x, y = pos(r); k = 15 * S * fz("pueblos"); dr.ellipse([x - k, y - k, x + k, y + k], fill=(25, 25, 25), outline=(255, 255, 255), width=max(2, int(4 * S * max(fz("pueblos"), 0.7)))); ocupado.append((x - k, y - k, x + k, y + k))
         elif r["tipo"] == "pico":
-            x, y = pos(r); k = 28 * S; dr.polygon([(x, y - k), (x + k, y + 0.8 * k), (x - k, y + 0.8 * k)], fill=(25, 25, 25), outline=(255, 255, 255), width=max(2, int(5 * S))); ocupado.append((x - k, y - k, x + k, y + k))
+            x, y = pos(r); k = 21 * S * fz("picos"); dr.polygon([(x, y - k), (x + k, y + 0.8 * k), (x - k, y + 0.8 * k)], fill=(25, 25, 25), outline=(255, 255, 255), width=max(2, int(4 * S * max(fz("picos"), 0.7)))); ocupado.append((x - k, y - k, x + k, y + k))
     for r in rotulos:
-        if r["tipo"] == "pico": colocar(*pos(r), r["texto"], F("Regular", 68), 28 * S, (17, 17, 17))
+        if r["tipo"] == "pico": f = fz("picos"); colocar(*pos(r), r["texto"], F("Regular", 46 * f), 21 * S * f, (17, 17, 17), f)
     for r in rotulos:
-        if r["tipo"] == "pueblo": colocar(*pos(r), r["texto"], F("Bold", 78), 20 * S, (17, 17, 17))
+        if r["tipo"] == "pueblo": f = fz("pueblos"); colocar(*pos(r), r["texto"], F("Bold", 52 * f), 15 * S * f, (17, 17, 17), f)
     for r in rotulos:
-        if r["tipo"] == "montana": colocar(*pos(r), r["texto"], F("Regular", 72), 0, (55, 55, 55), centrado=True)
+        if r["tipo"] == "montana": f = fz("montanas"); colocar(*pos(r), r["texto"], F("Regular", 48 * f), 0, (55, 55, 55), f, centrado=True)
 
 
 def _ajustar(dr, texto, F, tam, ancho_max, tam_min=0.8):
@@ -289,7 +292,7 @@ def _lineas_leyenda(dr, textos, F, tam, ancho, max_lin=3, tam_min=72):
     return salida, fo, tam_
 
 
-def _componer(src, provincia, anio, autor, pal, pct=None, nombres=None, T=None, bandera=True, fondo="blanco", rotulos=None):
+def _componer(src, provincia, anio, autor, pal, pct=None, nombres=None, T=None, bandera=True, fondo="blanco", rotulos=None, tam_rotulos=None):
     nombres = nombres or mc.NOMBRES; T = T or {}
     col_fondo, oscuro = _color_fondo(fondo)
     texto = (232, 232, 232) if oscuro else (20, 20, 20); texto_tenue = (205, 205, 205) if oscuro else (30, 30, 30)
@@ -308,7 +311,7 @@ def _componer(src, provincia, anio, autor, pal, pct=None, nombres=None, T=None, 
     leg_h = 365 + sum(alto_f)
     sup, inf = int((1150 if (pct and bandera) else 900) * S), int((570 + leg_h + (150 if pct else 0)) * S); CW, CH = RW, RH + sup + inf
     img = Image.new("RGBA", (CW, CH), (*col_fondo, 255)); img.alpha_composite(r, (0, sup)); img = img.convert("RGB")
-    if rotulos: _dibujar_rotulos(img, rotulos, RW, RH, sup, S, F)
+    if rotulos: _dibujar_rotulos(img, rotulos, RW, RH, sup, S, F, tam_rotulos)
     dr = ImageDraw.Draw(img)
     centro = lambda t, y, fo, fill=texto: dr.text(((CW - dr.textlength(t, font=fo)) / 2, y * S), t, font=fo, fill=fill)
     centro(provincia, 140, F("Bold", 300)); centro(T.get("sub1", "Mapa de cobertura del suelo"), 500, F("Regular", 95)); (centro(T.get("sub2", str(anio)), 625, F("Regular", 95)) if T.get("sub2", str(anio)) else None)

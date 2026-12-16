@@ -142,7 +142,7 @@ def exportar(clases, huella, salida):
 
 def generar_capacidad(provincia, salida=None, carpeta_datos="datos_sgn", dpi=200, autor="Elaborado por Claude", fondo="#ffffff", pie=None, titulo=None, subtitulo=None, subtitulo2=None,
                       pueblos=0, picos=0, montanas=0, rios=False, construida=False, grafico=False, exportar_datos=True, ruta_capacidad=None,
-                      relieve=False, transparencia=None, exageracion=2.0, dem=None, gpu=False):
+                      relieve=False, transparencia=None, exageracion=2.0, dem=None, gpu=False, tam_rotulos=None):
     """Mapa de capacidad productiva de la provincia (PNG) con leyenda por clase. Con grafico=True (apagado por defecto) añade el gráfico «Huella edificada sobre cada clase de suelo»
     (descarga los edificios de la provincia, así que tarda más).
     Capas opcionales como en generar_plano: pueblos=n, picos=n, montanas=n, rios=True, construida=True (mancha de edificios sobre el mapa).
@@ -195,7 +195,7 @@ def generar_capacidad(provincia, salida=None, carpeta_datos="datos_sgn", dpi=200
     for c in clases: parches(c["geom"], facecolor=c["color"], edgecolor=(1, 1, 1, 0.35 * alfa), lw=0.25, zorder=2, alpha=alfa)
     cg.dibujar_base(a, geom, carpeta_datos, slug, construida_on=construida, rios_on=rios)
     parches(geom.buffer(0), facecolor="none", edgecolor="#222", lw=1.0, zorder=5)
-    cg.dibujar_rotulos(a, geom, carpeta_datos, w, pueblos, picos, montanas)
+    cg.dibujar_rotulos(a, geom, carpeta_datos, w, pueblos, picos, montanas, tam=tam_rotulos)
     for L in (5, 10, 20, 25, 50, 100):                                         # barra de escala y norte
         if L * 1000 >= w * 0.18: break
     bx, by = x0 + 0.02 * w, y0 + 0.035 * h
@@ -252,7 +252,7 @@ def capa_3d(clases, geom, km2_prov, nombre_max=44):
 
 def generar_capacidad_3d(provincia, salida=None, trabajo="trabajo_capacidad", autor="Elaborado por Claude", ancho=3000, muestras=32, gpu=False, blender=None,
                          bandera=False, pastel=True, mostrar=False, subtitulo=None, subtitulo2=None, pie=None, titulo=None, progreso=None, ruta_capacidad=None,
-                         pueblos=0, picos=0, montanas=0, rios=False, carpeta_datos="datos_sgn", **kw):
+                         pueblos=0, picos=0, montanas=0, rios=False, carpeta_datos="datos_sgn", tam_rotulos=None, **kw):
     """Mapa 3D de capacidad productiva (relieve Copernicus GLO-30 + Blender/Cycles) coloreado con las clases I–VIII y lagos, con leyenda y gráfico de pastel (% del área).
     Mismo flujo y mismos parámetros que mapa_geologia.generar_geologia. ancho: px del render (3000 = alta calidad; 1200 = borrador). muestras: calidad de Cycles (32 = buena; 8-16 = rápida).
     **kw: exageracion, azimut, elevacion, fondo, dem... (ver mapa_blender.generar_blender). pueblos/picos/montanas = n.º de rótulos (GeoNames) y rios=True (OpenStreetMap): capas opcionales sobre el 3D, igual que en el mapa plano."""
@@ -265,7 +265,7 @@ def generar_capacidad_3d(provincia, salida=None, trabajo="trabajo_capacidad", au
     return mb.generar_blender(provincia, salida or f"mapa_{mg._slug(provincia)}_capacidad_productiva_blender.jpg", trabajo=trabajo, capa=capa,
                               limites=dict(archivo=mg.ARCHIVO_LIMITES, campo="TOPONIMIA"), bandera=bandera, pastel=pastel, autor=autor, ancho=ancho,
                               muestras=muestras, gpu=gpu, blender=blender, mostrar=mostrar, titulo=titulo or mg._bonito(provincia), progreso=progreso,
-                              capas=dict(pueblos=pueblos, picos=picos, montanas=montanas, rios=rios, carpeta_datos=carpeta_datos), **kw)
+                              capas=dict(pueblos=pueblos, picos=picos, montanas=montanas, rios=rios, carpeta_datos=carpeta_datos, tam_rotulos=tam_rotulos), **kw)
 
 
 if __name__ == "__main__":
@@ -279,10 +279,11 @@ if __name__ == "__main__":
     ap.add_argument("--3d", dest="tres_d", action="store_true", help="mapa 3D con Blender (como el de geología)"); ap.add_argument("--ancho", type=int, default=3000); ap.add_argument("--muestras", type=int, default=32)
     ap.add_argument("--blender", help="ruta al ejecutable de Blender (3D)"); ap.add_argument("--autor", default="Elaborado por Claude")
     ap.add_argument("--huella", action="store_true", help="añade el gráfico de huella edificada por clase (descarga edificios; más lento)"); ap.add_argument("--datos", default="datos_sgn"); ap.add_argument("--capacidad", help="ruta de capacidad_productiva.gpkg")
-    a_ = ap.parse_args()
+    for _k in ("pueblos", "picos", "montanas"): ap.add_argument(f"--tam-{_k}", type=int, default=100, help=f"tamaño de los rótulos de {_k} en %% (100 = estándar)")
+    a_ = ap.parse_args(); tam = dict(pueblos=a_.tam_pueblos / 100, picos=a_.tam_picos / 100, montanas=a_.tam_montanas / 100)
     if a_.tres_d:
         generar_capacidad_3d(a_.provincia, salida=a_.salida, ancho=a_.ancho, muestras=a_.muestras, gpu=a_.gpu, blender=a_.blender, autor=a_.autor, ruta_capacidad=a_.capacidad,
-                             pueblos=a_.pueblos, picos=a_.picos, montanas=a_.montanas, rios=a_.rios, carpeta_datos=a_.datos); raise SystemExit(0)
+                             pueblos=a_.pueblos, picos=a_.picos, montanas=a_.montanas, rios=a_.rios, carpeta_datos=a_.datos, tam_rotulos=tam); raise SystemExit(0)
     generar_capacidad(a_.provincia, salida=a_.salida, carpeta_datos=a_.datos, dpi=a_.dpi, pueblos=a_.pueblos, picos=a_.picos, montanas=a_.montanas, rios=a_.rios,
                       construida=a_.construida, grafico=a_.huella, ruta_capacidad=a_.capacidad, gpu=a_.gpu,
-                      relieve=a_.relieve, transparencia=a_.transparencia, exageracion=a_.exageracion, dem=a_.dem)
+                      relieve=a_.relieve, transparencia=a_.transparencia, exageracion=a_.exageracion, dem=a_.dem, tam_rotulos=tam)

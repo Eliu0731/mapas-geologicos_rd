@@ -109,7 +109,7 @@ def _nombre_largo(u, ancho=62):
 
 
 def generar_plano(provincia, salida=None, carpeta_datos="datos_sgn", dpi=200, gpkg=True, autor="Elaborado por Claude", plano_geom=None, fondo="#ffffff", pie=None, titulo=None, subtitulo=None, subtitulo2=None,
-                  pueblos=0, picos=0, montanas=0, rios=False, construida=False):
+                  pueblos=0, picos=0, montanas=0, rios=False, construida=False, tam_rotulos=None):
     """Mapa geológico plano de la provincia (PNG), con leyenda del propio plano del SGN y % de área por unidad. Devuelve la ruta.
     Capas opcionales (apagadas por defecto, para no cambiar el aspecto de siempre): pueblos=n (poblados con más nombre, GeoNames),
     picos=n (cimas con su altitud si GeoNames la trae), montanas=n (cordilleras/sierras con nombre), rios=True (OpenStreetMap),
@@ -150,7 +150,7 @@ def generar_plano(provincia, salida=None, carpeta_datos="datos_sgn", dpi=200, gp
         if not g.is_empty: parches(g, facecolor=u["color"], edgecolor=(1, 1, 1, 0.55), lw=0.35, zorder=2)
     cg.dibujar_base(a, geom, carpeta_datos, _slug(provincia), construida_on=construida, rios_on=rios)   # huella construida y ríos, bajo el límite
     parches(geom.buffer(0), facecolor="none", edgecolor="#222", lw=1.0, zorder=5)
-    cg.dibujar_rotulos(a, geom, carpeta_datos, w, pueblos, picos, montanas)                             # pueblos, montañas y picos, sobre el límite
+    cg.dibujar_rotulos(a, geom, carpeta_datos, w, pueblos, picos, montanas, tam=tam_rotulos)                             # pueblos, montañas y picos, sobre el límite
     # barra de escala y norte
     for L in (5, 10, 20, 25, 50, 100):
         if L * 1000 >= w * 0.18: break
@@ -204,7 +204,7 @@ def instalar_blender(destino="blender_portable"):
 
 def generar_geologia(provincia, salida=None, trabajo="trabajo_geologia", carpeta_datos="datos_sgn", autor="Elaborado por Claude", ancho=3000, muestras=32,
                      gpu=False, blender=None, bandera=False, pastel=True, mostrar=False, subtitulo=None, subtitulo2=None, plano_geom=None, pie=None, titulo=None, progreso=None,
-                     pueblos=0, picos=0, montanas=0, rios=False, **kw):
+                     pueblos=0, picos=0, montanas=0, rios=False, tam_rotulos=None, **kw):
     """Mapa 3D (relieve Copernicus GLO-30 + Blender/Cycles) coloreado con las unidades del plano geológico del SGN.
     ancho: px del render (3000 = alta calidad; 1200 = borrador). muestras: calidad de Cycles (32 = buena; 8-16 = rápida).
     pueblos/picos/montanas = n.º de rótulos (GeoNames) y rios=True (OpenStreetMap): capas opcionales sobre el 3D, igual que en el mapa plano."""
@@ -216,7 +216,7 @@ def generar_geologia(provincia, salida=None, trabajo="trabajo_geologia", carpeta
     return mb.generar_blender(provincia, salida or f"mapa_{_slug(provincia)}_geologia_blender.jpg", trabajo=trabajo, capa=capa,
                               limites=dict(archivo=ARCHIVO_LIMITES, campo="TOPONIMIA"), bandera=bandera, pastel=pastel, autor=autor, ancho=ancho,
                               muestras=muestras, gpu=gpu, blender=blender, mostrar=mostrar, titulo=titulo or _bonito(provincia), progreso=progreso,
-                              capas=dict(pueblos=pueblos, picos=picos, montanas=montanas, rios=rios, carpeta_datos=carpeta_datos), **kw)
+                              capas=dict(pueblos=pueblos, picos=picos, montanas=montanas, rios=rios, carpeta_datos=carpeta_datos, tam_rotulos=tam_rotulos), **kw)
 
 
 def generar_todas(carpeta="salidas_geologia", lista=None, estilo="plano", saltar_existentes=True, **kw):
@@ -244,11 +244,13 @@ if __name__ == "__main__":
     ap.add_argument("--blender"); ap.add_argument("--autor", default="Elaborado por Claude"); ap.add_argument("--dpi", type=int, default=200)
     ap.add_argument("--pueblos", type=int, default=0); ap.add_argument("--picos", type=int, default=0); ap.add_argument("--montanas", type=int, default=0)
     ap.add_argument("--rios", action="store_true"); ap.add_argument("--construida", action="store_true")
+    for _k in ("pueblos", "picos", "montanas"): ap.add_argument(f"--tam-{_k}", type=int, default=100, help=f"tamaño de los rótulos de {_k} en %% (100 = estándar)")
     ap.add_argument("--fondo", default="blanco", help="mapa 3D: blanco/crema/gris claro/azul grisáceo/pizarra/negro, o 'r,g,b'")
     a = ap.parse_args()
-    capas_kw = dict(pueblos=a.pueblos, picos=a.picos, montanas=a.montanas, rios=a.rios, construida=a.construida)
+    tam = dict(pueblos=a.tam_pueblos / 100, picos=a.tam_picos / 100, montanas=a.tam_montanas / 100)
+    capas_kw = dict(pueblos=a.pueblos, picos=a.picos, montanas=a.montanas, rios=a.rios, construida=a.construida, tam_rotulos=tam)
     fondo = tuple(int(v) for v in a.fondo.split(",")) if "," in a.fondo else a.fondo
-    if a.tres_d: kw = dict(ancho=a.ancho, muestras=a.muestras, gpu=a.gpu, blender=a.blender, autor=a.autor, fondo=fondo, pueblos=a.pueblos, picos=a.picos, montanas=a.montanas, rios=a.rios)
+    if a.tres_d: kw = dict(ancho=a.ancho, muestras=a.muestras, gpu=a.gpu, blender=a.blender, autor=a.autor, fondo=fondo, pueblos=a.pueblos, picos=a.picos, montanas=a.montanas, rios=a.rios, tam_rotulos=tam)
     else: kw = dict(dpi=a.dpi, autor=a.autor, **capas_kw)
     if a.todas: generar_todas(estilo="3d" if a.tres_d else "plano", **kw)
     elif a.provincia: (generar_geologia if a.tres_d else generar_plano)(a.provincia, salida=a.salida, **kw)
