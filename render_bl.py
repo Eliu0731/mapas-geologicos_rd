@@ -40,9 +40,10 @@ so = bpy.data.objects.new("sol", sun); bpy.context.scene.collection.objects.link
 a, e = math.radians(AZ), math.radians(EL)
 so.rotation_euler = (-Vector((math.cos(e) * math.sin(a), math.cos(e) * math.cos(a), math.sin(e)))).to_track_quat("-Z", "Y").to_euler()
 # cámara ortográfica cenital; más margen a la izquierda para la sombra
-FW, FH = 1.35 * Wm, 1.12 * Hm
+FW, FH = 1.35 * Wm, 1.12 * Hm; CX, CY = Wm / 2 - 0.10 * Wm, Hm / 2                      # marco por defecto (amplio)
+if "marco" in P: CX, CY, FW, FH = P["marco"]                                            # marco ajustado a la provincia: centro x, centro y, ancho, alto (m en la malla)
 cam = bpy.data.cameras.new("c"); cam.type = "ORTHO"; cam.ortho_scale = max(FW, FH); cam.clip_start = 10; cam.clip_end = 100000
-co = bpy.data.objects.new("c", cam); bpy.context.scene.collection.objects.link(co); co.location = (Wm / 2 - 0.10 * Wm, Hm / 2, 40000)
+co = bpy.data.objects.new("c", cam); bpy.context.scene.collection.objects.link(co); co.location = (CX, CY, 40000)
 sc = bpy.context.scene; sc.camera = co
 sc.render.engine = "CYCLES"; sc.cycles.samples = SAMP; sc.cycles.use_denoising = True
 try: sc.cycles.denoiser = "OPENIMAGEDENOISE"

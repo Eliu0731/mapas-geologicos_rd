@@ -55,6 +55,8 @@ Pueblos, picos, montañas y ríos sirven para el **mapa plano y también para el
 
 **Tamaño de los nombres:** en el panel, tres deslizadores (Pueblos, Picos, Montañas; 40–200 %, 100 % = estándar) se activan con su capa. En Python: `tam_rotulos=dict(pueblos=0.7, picos=0.8, montanas=0.6)` (o un solo número para todos); en la terminal: `--tam-pueblos 70 --tam-picos 80 --tam-montanas 60`. Vale para los mapas planos y para el 3D (el 3D bajó su tamaño estándar a ≈ 2/3 del anterior; el anterior equivale a 150 %).
 
+**Encuadre del 3D:** la cámara ahora se ajusta a cada provincia (provincia + el espacio justo para la sombra), así que se ve más grande (p. ej. Monte Plata pasó de ocupar ≈ 77 % del ancho a ≈ 94 %). Las provincias altas ya estaban limitadas por el ancho y crecen poco. Si prefieres el marco amplio de antes: `encuadre="amplio"` en `generar_geologia(...)` / `generar_capacidad_3d(...)`. Los mapas planos ya usan toda el área del mapa.
+
 Todo vive en `capas_geo.py`. GeoNames (pueblos/picos/montañas) y los edificios/ríos se descargan una vez y se guardan en `datos_sgn/` (no se vuelven a bajar). Si no hay red, o Overpass/Overture no responden, esa capa simplemente se omite (se avisa por consola) y el resto del mapa se genera igual. Los créditos del pie mencionan automáticamente las fuentes usadas (GeoNames, OpenStreetMap, Overture Maps) cuando alguna capa está activa.
 
 Línea de comandos: `python mapa_geologia.py "La Vega" --pueblos 6 --picos 4 --montanas 3 --rios --construida`; en 3D: `python mapa_geologia.py "La Vega" --3d --pueblos 6 --picos 4` (en Python: `generar_geologia("La Vega", pueblos=6, picos=4, ...)`; el pie añade «Además: poblados/cimas: GeoNames…»).

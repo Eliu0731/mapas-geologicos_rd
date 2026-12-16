@@ -79,8 +79,9 @@ def _comando_blender(params, blender):
 
 def generar_blender(provincia, salida=None, trabajo="trabajo_blender", anio=2024, dem=None, autor="Elaborado por Claude",
                     quitar_clases=(), ocultar_vacias=True, ancho=3600, muestras=40, azimut=60, elevacion=34, exageracion=None,
-                    sol=2.0, ambiente=0.5, gpu=False, blender=None, mostrar=True, pastel=True, render_existente=None, capa=None, limites=None, bandera=True, titulo=None, progreso=None, fondo="blanco", capas=None):
-    """capas: None o dict(pueblos=n, picos=n, montanas=n, rios=bool, carpeta_datos="datos_sgn") = rótulos y ríos sobre el mapa (GeoNames / OpenStreetMap).
+                    sol=2.0, ambiente=0.5, gpu=False, blender=None, mostrar=True, pastel=True, render_existente=None, capa=None, limites=None, bandera=True, titulo=None, progreso=None, fondo="blanco", capas=None, encuadre="ajustado"):
+    """encuadre: "ajustado" (por defecto) = la cámara encuadra la provincia con poco margen, para que se vea lo más grande posible; "amplio" = el marco fijo de antes.
+    capas: None o dict(pueblos=n, picos=n, montanas=n, rios=bool, carpeta_datos="datos_sgn") = rótulos y ríos sobre el mapa (GeoNames / OpenStreetMap).
     ancho: px del render (3600 = alta calidad; 1800 = borrador rápido). azimut: de dónde viene el sol (60 = ENE, sombra a la izquierda;
     315 = NO, sombra a la derecha-abajo). exageracion: None = automática según el relieve. gpu=True usa OptiX/CUDA si hay GPU."""
     P = progreso or (lambda f, t="": None); P(0.02, "Preparando relieve y colores…")
@@ -120,14 +121,15 @@ def generar_blender(provincia, salida=None, trabajo="trabajo_blender", anio=2024
     ex = exageracion if exageracion else float(np.clip(2.0 * (1500 / max(p99, 100)) ** 0.6, 2.0, 8.0))
     paso = max(1, math.ceil(math.sqrt(w2 * h2 / 3.5e6)))                # malla <= ~3,5 M de vértices
     print(f"relieve útil {p99:.0f} m -> exageración ×{ex:.1f}; malla cada {cs*paso:.0f} m; render {ancho} px, {muestras} muestras")
+    marco = _encuadre(alfa, w2, h2, (-(-w2 // paso) - 1) * cs * paso, (-(-h2 // paso) - 1) * cs * paso, azimut, elevacion, ex, p99, encuadre)
     # ---- Blender ----
     out_png = f"{carp}/render.png"
     par = dict(carpeta=carp, salida=out_png, ancho=ancho, muestras=muestras, paso=paso, azimut=azimut, elevacion=elevacion,
-               exageracion=ex, sol=sol, ambiente=ambiente, gpu=gpu, zmin=zmin)
+               exageracion=ex, sol=sol, ambiente=ambiente, gpu=gpu, zmin=zmin, marco=marco)
     json.dump(par, open(f"{carp}/params.json", "w"))
     rotulos = []
     if capas and (capas.get("pueblos") or capas.get("picos") or capas.get("montanas") or capas.get("rios")):
-        try: rotulos = _rotulos_3d(capas, D, slug, w2, h2, cs, paso)
+        try: rotulos = _rotulos_3d(capas, D, slug, w2, h2, cs, paso, marco)
         except Exception as ex: print("  (pueblos/picos/montañas/ríos: no se pudieron colocar:", repr(ex)[:120], ")")
     if render_existente: out_png = render_existente
     else:
@@ -146,6 +148,22 @@ def generar_blender(provincia, salida=None, trabajo="trabajo_blender", anio=2024
             from IPython.display import display; display(img.resize((img.width // 5, img.height // 5), Image.LANCZOS))
         except Exception: pass
     return salida
+
+
+def _encuadre(alfa, w2, h2, Wm, Hm, azimut, elevacion, ex, relieve, modo="ajustado"):
+    """Marco de la cámara [centro x, centro y, ancho, alto] en metros de la malla. "ajustado": la provincia + un margen pequeño + el espacio por donde cae la sombra
+    (según el sol y el relieve); "amplio": el marco fijo de antes (1,35 × 1,12 de la malla, con sitio de sobra a la izquierda)."""
+    amplio = [Wm / 2 - 0.10 * Wm, Hm / 2, 1.35 * Wm, 1.12 * Hm]
+    cols = np.flatnonzero((alfa > 127).any(0)); filas = np.flatnonzero((alfa > 127).any(1))
+    if modo == "amplio" or not len(cols): return amplio
+    x0, x1 = cols[0] / w2 * Wm, (cols[-1] + 1) / w2 * Wm; y1, y0 = Hm - filas[0] / h2 * Hm, Hm - (filas[-1] + 1) / h2 * Hm       # y hacia el norte
+    an, al = x1 - x0, y1 - y0
+    L = 1.3 * relieve * ex / math.tan(math.radians(max(elevacion, 10)))                       # largo de la sombra más larga (m)
+    a = math.radians(azimut); sx, sy = -L * math.sin(a), -L * math.cos(a)                     # hacia dónde cae (+x este, +y norte)
+    base, tope = 0.04, 0.09 * an                                                              # margen fijo; la sombra se limita a un 9 % del ancho (en la costa es mucho más corta que la de las cumbres)
+    ml, mr = base * an + min(max(0, -sx), tope), base * an + min(max(0, sx), tope)
+    mb, mt = base * al + min(max(0, -sy), tope), base * al + min(max(0, sy), tope)
+    return [(x0 - ml + x1 + mr) / 2, (y0 - mb + y1 + mt) / 2, an + ml + mr, al + mb + mt]
 
 
 def _rasterizar_capa(capa, D):
@@ -177,7 +195,7 @@ def _rasterizar_capa(capa, D):
 
 
 
-def _rotulos_3d(capas, D, slug, w2, h2, cs, paso):
+def _rotulos_3d(capas, D, slug, w2, h2, cs, paso, marco):
     """Pueblos, picos, montañas y ríos como lista de dicts con posición FRACCIONAL en la imagen del render (0-1, y hacia abajo).
     La cámara es ortográfica cenital, así que el relieve no desplaza nada: solo hay que convertir UTM -> malla -> encuadre (igual que render_bl.py)."""
     import capas_geo as cg
@@ -187,7 +205,7 @@ def _rotulos_3d(capas, D, slug, w2, h2, cs, paso):
     geom = unary_union([Polygon([tr.transform(p[0], p[1]) for p in pl[0]], [[tr.transform(p[0], p[1]) for p in hole] for hole in pl[1:]]).buffer(0) for pl in D["polys"]])
     w, h = -(-w2 // paso), -(-h2 // paso)                                   # filas/columnas de la malla (se toma 1 de cada `paso`)
     Wm, Hm = (w - 1) * cs * paso, (h - 1) * cs * paso
-    FW, FH, cxm, cym = 1.35 * Wm, 1.12 * Hm, Wm / 2 - 0.10 * Wm, Hm / 2    # mismo encuadre que render_bl.py
+    cxm, cym, FW, FH = marco                                                # el mismo marco que se le pasa a render_bl.py
     def frac(x, y):
         xm = (x - D["X0"]) / cs / w2 * Wm; ym = Hm - (D["Y1"] - y) / cs / h2 * Hm     # la textura de color se estira sobre toda la malla
         return 0.5 + (xm - cxm) / FW, 0.5 - (ym - cym) / FH
@@ -298,7 +316,7 @@ def _componer(src, provincia, anio, autor, pal, pct=None, nombres=None, T=None, 
     texto = (232, 232, 232) if oscuro else (20, 20, 20); texto_tenue = (205, 205, 205) if oscuro else (30, 30, 30)
     r = Image.open(src).convert("RGBA")
     a_ = np.asarray(r).copy(); al = a_[..., 3].astype(np.float32) / 255
-    hh, ww = al.shape; m = int(0.05 * max(hh, ww))
+    hh, ww = al.shape; m = int(0.03 * max(hh, ww))
     ramp = lambda n: np.clip(np.minimum(np.arange(n), np.arange(n)[::-1]) / m, 0, 1) ** 2
     al = np.where(al > 0.95, al, np.clip((al - 0.012) / 0.988, 0, 1) * ramp(hh)[:, None] * ramp(ww)[None, :])   # sombra sin borde de cuadro
     a_[..., 3] = (al * 255).astype(np.uint8); r = Image.fromarray(a_, "RGBA")
