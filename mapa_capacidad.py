@@ -140,7 +140,7 @@ def exportar(clases, huella, salida):
     return [base + ".gpkg", csv]
 
 
-def generar_capacidad(provincia, salida=None, carpeta_datos="datos_sgn", dpi=200, autor="Elaborado por Claude", fondo="#ffffff", pie=None, titulo=None, subtitulo=None, subtitulo2=None,
+def generar_capacidad(provincia, salida=None, carpeta_datos="datos_sgn", dpi=200, autor="@elisaurysuárez", fondo="#ffffff", pie=None, titulo=None, subtitulo=None, subtitulo2=None,
                       pueblos=0, picos=0, montanas=0, rios=False, construida=False, grafico=False, exportar_datos=True, ruta_capacidad=None,
                       relieve=False, transparencia=None, exageracion=2.0, dem=None, gpu=False, tam_rotulos=None):
     """Mapa de capacidad productiva de la provincia (PNG) con leyenda por clase. Con grafico=True (apagado por defecto) añade el gráfico «Huella edificada sobre cada clase de suelo»
@@ -252,7 +252,7 @@ def capa_3d(clases, geom, km2_prov, nombre_max=44):
     return dict(formas=formas, orden=orden, nombres=nombres, paleta=paleta)
 
 
-def generar_capacidad_3d(provincia, salida=None, trabajo="trabajo_capacidad", autor="Elaborado por Claude", ancho=3000, muestras=32, gpu=False, blender=None,
+def generar_capacidad_3d(provincia, salida=None, trabajo="trabajo_capacidad", autor="@elisaurysuárez", ancho=3000, muestras=32, gpu=False, blender=None,
                          bandera=False, pastel=True, mostrar=False, subtitulo=None, subtitulo2=None, pie=None, titulo=None, progreso=None, ruta_capacidad=None,
                          pueblos=0, picos=0, montanas=0, rios=False, carpeta_datos="datos_sgn", tam_rotulos=None, **kw):
     """Mapa 3D de capacidad productiva (relieve Copernicus GLO-30 + Blender/Cycles) coloreado con las clases I–VIII y lagos, con leyenda y gráfico de pastel (% del área).
@@ -279,7 +279,7 @@ if __name__ == "__main__":
     ap.add_argument("--relieve", action="store_true", help="relieve sombreado (DEM) bajo la capa"); ap.add_argument("--transparencia", type=float, help="%% de transparencia de la capa (0-90)")
     ap.add_argument("--exageracion", type=float, default=2.0); ap.add_argument("--dem", help="GeoTIFF propio (varios con «;»)")
     ap.add_argument("--3d", dest="tres_d", action="store_true", help="mapa 3D con Blender (como el de geología)"); ap.add_argument("--ancho", type=int, default=3000); ap.add_argument("--muestras", type=int, default=32)
-    ap.add_argument("--blender", help="ruta al ejecutable de Blender (3D)"); ap.add_argument("--autor", default="Elaborado por Claude")
+    ap.add_argument("--blender", help="ruta al ejecutable de Blender (3D)"); ap.add_argument("--autor", default="@elisaurysuárez")
     ap.add_argument("--huella", action="store_true", help="añade el gráfico de huella edificada por clase (descarga edificios; más lento)"); ap.add_argument("--datos", default="datos_sgn"); ap.add_argument("--capacidad", help="ruta de capacidad_productiva.gpkg")
     for _k in ("pueblos", "picos", "montanas"): ap.add_argument(f"--tam-{_k}", type=int, default=100, help=f"tamaño de los rótulos de {_k} en %% (100 = estándar)")
     a_ = ap.parse_args(); tam = dict(pueblos=a_.tam_pueblos / 100, picos=a_.tam_picos / 100, montanas=a_.tam_montanas / 100)

@@ -77,7 +77,7 @@ def _comando_blender(params, blender):
                          "En tu PC:  pip install bpy   (Python 3.11/3.13)  o instala Blender y pasa blender=r'C:\\...\\blender.exe'.")
 
 
-def generar_blender(provincia, salida=None, trabajo="trabajo_blender", anio=2024, dem=None, autor="Elaborado por Claude",
+def generar_blender(provincia, salida=None, trabajo="trabajo_blender", anio=2024, dem=None, autor="@elisaurysuárez",
                     quitar_clases=(), ocultar_vacias=True, ancho=3600, muestras=40, azimut=60, elevacion=34, exageracion=None,
                     sol=2.0, ambiente=0.5, gpu=False, blender=None, mostrar=True, pastel=True, render_existente=None, capa=None, limites=None, bandera=True, titulo=None, progreso=None, fondo="blanco", capas=None, encuadre="ajustado"):
     """encuadre: "ajustado" (por defecto) = la cámara encuadra la provincia con poco margen, para que se vea lo más grande posible; "amplio" = el marco fijo de antes.
@@ -364,7 +364,7 @@ if __name__ == "__main__":
     ap = argparse.ArgumentParser(); ap.add_argument("provincia"); ap.add_argument("-o", "--salida")
     ap.add_argument("--ancho", type=int, default=3600); ap.add_argument("--muestras", type=int, default=40)
     ap.add_argument("--quitar", type=int, nargs="*", default=[]); ap.add_argument("--gpu", action="store_true")
-    ap.add_argument("--blender"); ap.add_argument("--autor", default="Elaborado por Claude"); ap.add_argument("--trabajo", default="trabajo_blender")
+    ap.add_argument("--blender"); ap.add_argument("--autor", default="@elisaurysuárez"); ap.add_argument("--trabajo", default="trabajo_blender")
     ap.add_argument("--azimut", type=float, default=60); ap.add_argument("--fondo", default="blanco", help="nombre de FONDOS o 'r,g,b'")
     a = ap.parse_args()
     fondo = tuple(int(v) for v in a.fondo.split(",")) if "," in a.fondo else a.fondo

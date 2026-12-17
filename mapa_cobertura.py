@@ -267,7 +267,7 @@ def _pastel_x_min(cx, R, S, F, pct=None):
     return x
 
 
-def generar(provincia, salida=None, trabajo="trabajo_cobertura", anio=2024, dem=None, autor="Elaborado por Claude",
+def generar(provincia, salida=None, trabajo="trabajo_cobertura", anio=2024, dem=None, autor="@elisaurysuárez",
             tinte_relieve=1.9, exageracion=2.2, mostrar=True, quitar_clases=(), limites=None, titulo=None, subtitulo=None, fuente_limites=None, pastel=True):
     """provincia: nombre en Nominatim (p. ej. 'La Vega'). quitar_clases: códigos a ocultar (4 = vegetación inundada, 9 = nieve/hielo, 8 = suelo desnudo...);
     sus píxeles pasan a la clase vecina y desaparecen de la leyenda. dem: None = Copernicus GLO-30, o ruta(s) GeoTIFF separadas por ';'."""
@@ -352,7 +352,7 @@ def generar(provincia, salida=None, trabajo="trabajo_cobertura", anio=2024, dem=
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser(); ap.add_argument("provincia"); ap.add_argument("-o", "--salida")
-    ap.add_argument("--anio", type=int, default=2024); ap.add_argument("--dem"); ap.add_argument("--autor", default="Elaborado por Claude")
+    ap.add_argument("--anio", type=int, default=2024); ap.add_argument("--dem"); ap.add_argument("--autor", default="@elisaurysuárez")
     ap.add_argument("--trabajo", default="trabajo_cobertura"); ap.add_argument("--quitar", type=int, nargs="*", default=[]); ap.add_argument("--limites"); ap.add_argument("--campo-limites"); ap.add_argument("--titulo"); ap.add_argument("--subtitulo"); a = ap.parse_args()
     generar(a.provincia, a.salida, a.trabajo, a.anio, a.dem, a.autor, mostrar=False, quitar_clases=tuple(a.quitar),
             limites=dict(archivo=a.limites, campo=a.campo_limites) if a.limites else None, titulo=a.titulo, subtitulo=a.subtitulo)

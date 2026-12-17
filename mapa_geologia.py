@@ -20,7 +20,7 @@ FUENTE = "Servicio Geológico Nacional (SGN), mapa geológico 1:250 000 en plano
 
 
 # ------------------------------------------------------------------ créditos editables
-CREDITOS_BASE = dict(elaboracion="Elaborado por Claude", inspirado="", datos_plano=FUENTE,
+CREDITOS_BASE = dict(elaboracion="@elisaurysuárez", inspirado="", datos_plano=FUENTE,
                      datos_3d="SGN (mapa geológico 1:250 000) y Copernicus GLO-30", limites="IGN", render="Blender (Cycles)",
                      nota_plano="Los límites internos pueden ser aproximados (escala del mapa original).", nota_3d="", personalizado="")
 
@@ -108,7 +108,7 @@ def _nombre_largo(u, ancho=62):
     return textwrap.fill(t, ancho)
 
 
-def generar_plano(provincia, salida=None, carpeta_datos="datos_sgn", dpi=200, gpkg=True, autor="Elaborado por Claude", plano_geom=None, fondo="#ffffff", pie=None, titulo=None, subtitulo=None, subtitulo2=None,
+def generar_plano(provincia, salida=None, carpeta_datos="datos_sgn", dpi=200, gpkg=True, autor="@elisaurysuárez", plano_geom=None, fondo="#ffffff", pie=None, titulo=None, subtitulo=None, subtitulo2=None,
                   pueblos=0, picos=0, montanas=0, rios=False, construida=False, tam_rotulos=None):
     """Mapa geológico plano de la provincia (PNG), con leyenda del propio plano del SGN y % de área por unidad. Devuelve la ruta.
     Capas opcionales (apagadas por defecto, para no cambiar el aspecto de siempre): pueblos=n (poblados con más nombre, GeoNames),
@@ -204,7 +204,7 @@ def instalar_blender(destino="blender_portable"):
     return mb.instalar_blender(destino)
 
 
-def generar_geologia(provincia, salida=None, trabajo="trabajo_geologia", carpeta_datos="datos_sgn", autor="Elaborado por Claude", ancho=3000, muestras=32,
+def generar_geologia(provincia, salida=None, trabajo="trabajo_geologia", carpeta_datos="datos_sgn", autor="@elisaurysuárez", ancho=3000, muestras=32,
                      gpu=False, blender=None, bandera=False, pastel=True, mostrar=False, subtitulo=None, subtitulo2=None, plano_geom=None, pie=None, titulo=None, progreso=None,
                      pueblos=0, picos=0, montanas=0, rios=False, tam_rotulos=None, **kw):
     """Mapa 3D (relieve Copernicus GLO-30 + Blender/Cycles) coloreado con las unidades del plano geológico del SGN.
@@ -243,7 +243,7 @@ if __name__ == "__main__":
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("provincia", nargs="?"); ap.add_argument("-o", "--salida"); ap.add_argument("--todas", action="store_true"); ap.add_argument("--3d", dest="tres_d", action="store_true")
     ap.add_argument("--ancho", type=int, default=3000); ap.add_argument("--muestras", type=int, default=32); ap.add_argument("--gpu", action="store_true")
-    ap.add_argument("--blender"); ap.add_argument("--autor", default="Elaborado por Claude"); ap.add_argument("--dpi", type=int, default=200)
+    ap.add_argument("--blender"); ap.add_argument("--autor", default="@elisaurysuárez"); ap.add_argument("--dpi", type=int, default=200)
     ap.add_argument("--pueblos", type=int, default=0); ap.add_argument("--picos", type=int, default=0); ap.add_argument("--montanas", type=int, default=0)
     ap.add_argument("--rios", action="store_true"); ap.add_argument("--construida", action="store_true")
     for _k in ("pueblos", "picos", "montanas"): ap.add_argument(f"--tam-{_k}", type=int, default=100, help=f"tamaño de los rótulos de {_k} en %% (100 = estándar)")
