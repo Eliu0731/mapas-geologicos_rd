@@ -161,7 +161,9 @@ def generar_plano(provincia, salida=None, carpeta_datos="datos_sgn", dpi=200, gp
     a.annotate("", xy=(x1 - 0.03 * w, y1 + 0.005 * h0), xytext=(x1 - 0.03 * w, y1 - 0.07 * h0), arrowprops=dict(arrowstyle="-|>", color="#222", lw=1.6), annotation_clip=False)
     a.text(x1 - 0.03 * w, y1 + 0.012 * h0, "N", ha="center", va="bottom", fontsize=12, fontweight="bold", color="#222", clip_on=False)
     # título
-    fig.text(0.5, 1 - 0.55 / FH, titulo if titulo else nombre, ha="center", va="center", fontsize=34, fontweight="bold", color="#111")
+    _t = fig.text(0.5, 1 - 0.55 / FH, titulo if titulo else nombre, ha="center", va="center", fontsize=34, fontweight="bold", color="#111")
+    _r = fig.canvas.get_renderer()
+    while _t.get_fontsize() > 14 and _t.get_window_extent(_r).width > 0.92 * fig.bbox.width: _t.set_fontsize(_t.get_fontsize() - 1)   # título que cabe en el ancho
     fig.text(0.5, 1 - 1.15 / FH, (subtitulo if subtitulo is not None else "Mapa geológico"), ha="center", va="center", fontsize=15, color="#222")
     fig.text(0.5, 1 - 1.55 / FH, (subtitulo2 if subtitulo2 is not None else f"escala de origen 1:250 000 · plano provincial SGN 1:100 000" + (" (DN: 1:50 000)" if plano["escala"] < 60000 else "")), ha="center", va="center", fontsize=11.5, color="#333")
     # leyenda

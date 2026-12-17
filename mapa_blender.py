@@ -332,7 +332,9 @@ def _componer(src, provincia, anio, autor, pal, pct=None, nombres=None, T=None, 
     if rotulos: _dibujar_rotulos(img, rotulos, RW, RH, sup, S, F, tam_rotulos)
     dr = ImageDraw.Draw(img)
     centro = lambda t, y, fo, fill=texto: dr.text(((CW - dr.textlength(t, font=fo)) / 2, y * S), t, font=fo, fill=fill)
-    centro(provincia, 140, F("Bold", 300)); centro(T.get("sub1", "Mapa de cobertura del suelo"), 500, F("Regular", 95)); (centro(T.get("sub2", str(anio)), 625, F("Regular", 95)) if T.get("sub2", str(anio)) else None)
+    tam_t = 300                                                                              # el título se achica hasta caber en el ancho (nombres largos: «María Trinidad Sánchez»)
+    while tam_t > 110 and dr.textlength(provincia, font=F("Bold", tam_t)) > CW * 0.92: tam_t -= 5
+    centro(provincia, 140 + (300 - tam_t) * 0.35, F("Bold", tam_t)); centro(T.get("sub1", "Mapa de cobertura del suelo"), 500, F("Regular", 95)); (centro(T.get("sub2", str(anio)), 625, F("Regular", 95)) if T.get("sub2", str(anio)) else None)
     if pct:
         if bandera: mc._bandera_rd(dr, int(CW / 2 - 120 * S), int(790 * S), int(240 * S), int(160 * S))
         mc._pastel(img, int(CW - 900 * S), int(CH - 770 * S), int(380 * S), pct, pal, S, F, titulo=T.get("pastel", "% de cobertura"), oscuro=oscuro); dr = ImageDraw.Draw(img)
