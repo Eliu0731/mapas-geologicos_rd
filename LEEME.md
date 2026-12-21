@@ -3,7 +3,7 @@
 Convierte los planos geológicos provinciales del Servicio Geológico Nacional (PDF vectoriales, 1:100 000, recortados del mapa 1:250 000) en:
 - **Mapa plano** (PNG) con leyenda (código · descripción) y porcentaje de área por unidad.
 - **GeoPackage** (EPSG:32619) con `codigo`, `descripcion`, `otros_codigos`, `color`, `km2`, `pct`.
-- **Mapa 3D** opcional (relieve Copernicus GLO-30 renderizado con Blender/Cycles, coloreado con las unidades).
+- **Mapa 3D** opcional (relieve SRTM / Terrarium de ~19 m renderizado con Blender/Cycles, coloreado con las unidades).
 
 ## Uso rápido (Colab)
 1. Abre `mapa_geologia_colab.ipynb` en Google Colab.
@@ -69,7 +69,7 @@ Tercer tipo de mapa del panel («Capacidad productiva»; el 3D es el cuarto, ver
 - **Leyenda** con la descripción corta de cada clase y su % del área de la provincia.
 - **Gráfico «Huella edificada sobre cada clase de suelo» (opcional, apagado por defecto)**: se activa con la casilla «Gráfico: huella edificada sobre cada clase de suelo» del panel (`grafico=True`, `--huella`); descarga los edificios de la provincia, así que tarda más. Por clase, una barra gris (% del área de la provincia) frente a una barra de color (% de la huella edificada), con km² de huella, n.º de edificios y % de la clase que está edificado. Cada edificio (Overture Maps; respaldo OpenStreetMap) cuenta en la clase donde cae su centroide.
 - **Capas activables**: pueblos, picos, montañas, ríos y huella construida (mancha de edificios sobre el mapa); las mismas casillas del mapa geológico plano. Es independiente del gráfico de huella por clase.
-- **Relieve y transparencia**: casilla «Relieve (DEM Copernicus GLO-30) bajo la capa», control de **transparencia de la capa** (0–90 %; al activar el relieve sube sola a 40 %) y exageración vertical (1–6). El DEM se baja por mosaicos de 1° (≈30 MB c/u) a `datos_sgn/copernicus/` una sola vez; con `dem="ruta*.tif"` puedes usar tu propio DEM.
+- **Relieve y transparencia**: casilla «Relieve (MDT SRTM / Terrarium, ~19 m) bajo la capa», control de **transparencia de la capa** (0–90 %; al activar el relieve sube sola a 40 %) y exageración vertical (1–6). El MDT se baja por teselas de AWS Terrain Tiles a `datos_sgn/terrarium/` una sola vez; con `dem="ruta*.tif"` puedes usar tu propio DEM.
 - Salidas: PNG + GeoPackage (una fila por clase con `area_km2` y `pct_area`; superficies en km²) + CSV `_clases.csv`. Con el gráfico de huella, el GeoPackage y el CSV (`_huella_por_clase.csv`) añaden `huella_km2`, edificios y % de la clase edificado.
 
 Las descripciones de clase son el resumen estándar de las clases agrológicas; el archivo solo trae el código de clase. Los créditos del pie de este tipo de mapa se arman con los campos del panel de créditos (Elaboración, Límites, Pie completo); la fuente de datos y la nota se ponen solas.
@@ -79,7 +79,7 @@ En Python: `import mapa_capacidad as mcap; mcap.generar_capacidad("La Vega", pue
 
 ## Capacidad productiva en 3D (nuevo)
 
-Cuarto tipo del panel: **«Capacidad productiva 3D (Blender)»**. Igual que el 3D de geología (relieve Copernicus GLO-30 renderizado con Blender/Cycles), pero coloreado con las clases I–VIII y lagos de `capacidad_productiva.gpkg`. Incluye leyenda por clase (con descripción corta), gráfico de pastel con el % del área, títulos y créditos editables en la pestaña **Créditos**. Si el 0,5 % o más de la provincia queda sin clasificar, aparece como una clase gris «Sin clasificar» (no se reparte entre las vecinas).
+Cuarto tipo del panel: **«Capacidad productiva 3D (Blender)»**. Igual que el 3D de geología (relieve SRTM / Terrarium renderizado con Blender/Cycles), pero coloreado con las clases I–VIII y lagos de `capacidad_productiva.gpkg`. Incluye leyenda por clase (con descripción corta), gráfico de pastel con el % del área, títulos y créditos editables en la pestaña **Créditos**. Si el 0,5 % o más de la provincia queda sin clasificar, aparece como una clase gris «Sin clasificar» (no se reparte entre las vecinas).
 
 - Calidad, fondo (blanco, crema, pizarra, etc.) y GPU funcionan igual que en el 3D de geología.
 - Admite las mismas capas que el 3D de geología: pueblos, picos, montañas y ríos (`pueblos=6, picos=4, montanas=3, rios=True`; casillas del panel).
@@ -97,3 +97,7 @@ Programáticamente: `generar_geologia(provincia, fondo="pizarra")` (o una tupla 
 - **Mapa plano (capacidad productiva con relieve):** el sombreado del DEM se calcula en la GPU con CuPy (`gpu=True` en `generar_capacidad`, `--gpu` en terminal). CuPy se instala solo la primera vez si hay GPU. Si no hay GPU, no se puede instalar CuPy o algo falla, se calcula en CPU con el mismo resultado.
 - **Panel:** detecta la GPU al abrirse (y otra vez al pulsar Generar). Con GPU sale un recuadro azul «GPU activa: Tesla T4», como en Mapas Atlas; sin GPU, un aviso naranja con cómo activarla. La casilla «Usar GPU si hay» vale para los dos modos.
 - Lo que no usa GPU: descargas, edificios, rasterio (reproyección del DEM) y el dibujo con matplotlib. Por eso en el mapa plano la mejora es pequeña; el 3D es donde la GPU marca la diferencia.
+
+## MDT (21-dic-2026)
+- El único MDT es **SRTM / Terrarium** (AWS Terrain Tiles, ~19 m a zoom 13), igual que la opción «SRTM / Terrarium» de Mapas Atlas. Sirve para el 3D (Blender) y para el relieve bajo la capa del mapa plano. Ya no se usa Copernicus GLO-30.
+- Las teselas se guardan (`trabajo*/terrarium/`, `datos_sgn/terrarium/`) para no bajarlas otra vez. Con `dem="ruta*.tif"` se puede usar un GeoTIFF propio.

@@ -146,7 +146,7 @@ def generar_capacidad(provincia, salida=None, carpeta_datos="datos_sgn", dpi=200
     """Mapa de capacidad productiva de la provincia (PNG) con leyenda por clase. Con grafico=True (apagado por defecto) añade el gráfico «Huella edificada sobre cada clase de suelo»
     (descarga los edificios de la provincia, así que tarda más).
     Capas opcionales como en generar_plano: pueblos=n, picos=n, montanas=n, rios=True, construida=True (mancha de edificios sobre el mapa).
-    relieve=True pone un relieve sombreado (Copernicus GLO-30, o `dem="ruta*.tif"`) bajo la capa de capacidad; exageracion = exageración vertical.
+    relieve=True pone un relieve sombreado (SRTM / Terrarium ~19 m, o `dem="ruta*.tif"`) bajo la capa de capacidad; exageracion = exageración vertical.
     transparencia = % de transparencia de la capa de capacidad (0 = opaca, 90 = casi invisible); por defecto 0, o 40 si relieve=True (para que el relieve se vea).
     Devuelve la ruta del PNG (y, con exportar_datos, deja al lado un .gpkg y un CSV por clase: `_huella_por_clase.csv` con el gráfico, `_clases.csv` sin él)."""
     import matplotlib; matplotlib.use("Agg")
@@ -222,7 +222,7 @@ def generar_capacidad(provincia, salida=None, carpeta_datos="datos_sgn", dpi=200
         yy += ah + sep
     if grafico and gr: _grafico(fig, gr, clases, huella, km2_prov, f"Edificios: {huella['fuente']}; cada edificio se asigna por su centroide." if huella else "")
     pie_txt = pie if pie is not None else f"{autor} | Datos: {FUENTE_CAP}" + ("; edificios: Overture Maps/OpenStreetMap" if (grafico or construida) else "") + "; límites provinciales del IGN."
-    extra_f = [s_ for cond, s_ in ((pueblos or picos or montanas, "poblados/cimas: GeoNames"), (rios, "ríos: OpenStreetMap"), (relieve, "relieve: " + ("DEM propio" if dem else "Copernicus GLO-30"))) if cond]
+    extra_f = [s_ for cond, s_ in ((pueblos or picos or montanas, "poblados/cimas: GeoNames"), (rios, "ríos: OpenStreetMap"), (relieve, "relieve: " + ("DEM propio" if dem else "SRTM / Terrarium"))) if cond]
     if extra_f: pie_txt = pie_txt.rstrip() + ("" if pie_txt.rstrip()[-1:] in ".!" else ".") + " Además: " + ", ".join(extra_f) + "."
     pie_lin = textwrap.wrap(pie_txt, 140) or [""]
     for k_, l_ in enumerate(pie_lin[:3]):
@@ -255,7 +255,7 @@ def capa_3d(clases, geom, km2_prov, nombre_max=44):
 def generar_capacidad_3d(provincia, salida=None, trabajo="trabajo_capacidad", autor="@elisaurysuárez", ancho=3000, muestras=32, gpu=False, blender=None,
                          bandera=False, pastel=True, mostrar=False, subtitulo=None, subtitulo2=None, pie=None, titulo=None, progreso=None, ruta_capacidad=None,
                          pueblos=0, picos=0, montanas=0, rios=False, carpeta_datos="datos_sgn", tam_rotulos=None, **kw):
-    """Mapa 3D de capacidad productiva (relieve Copernicus GLO-30 + Blender/Cycles) coloreado con las clases I–VIII y lagos, con leyenda y gráfico de pastel (% del área).
+    """Mapa 3D de capacidad productiva (relieve SRTM / Terrarium + Blender/Cycles) coloreado con las clases I–VIII y lagos, con leyenda y gráfico de pastel (% del área).
     Mismo flujo y mismos parámetros que mapa_geologia.generar_geologia. ancho: px del render (3000 = alta calidad; 1200 = borrador). muestras: calidad de Cycles (32 = buena; 8-16 = rápida).
     **kw: exageracion, azimut, elevacion, fondo, dem... (ver mapa_blender.generar_blender). pueblos/picos/montanas = n.º de rótulos (GeoNames) y rios=True (OpenStreetMap): capas opcionales sobre el 3D, igual que en el mapa plano."""
     import mapa_blender as mb
@@ -263,7 +263,7 @@ def generar_capacidad_3d(provincia, salida=None, trabajo="trabajo_capacidad", au
     capa = capa_3d(clases, geom, km2_prov)
     capa["textos"] = dict(sub1=(subtitulo if subtitulo is not None else "Capacidad productiva de los suelos"), sub2=(subtitulo2 if subtitulo2 is not None else "Clases agrológicas I–VIII"),
                           pastel="% del área", clases="Clase de suelo",
-                          pie=pie if pie is not None else f"{autor} | Datos: Capacidad productiva de los suelos y Copernicus GLO-30 | Límites: IGN | Render: Blender (Cycles)")
+                          pie=pie if pie is not None else f"{autor} | Datos: Capacidad productiva de los suelos y SRTM / Terrarium | Límites: IGN | Render: Blender (Cycles)")
     return mb.generar_blender(provincia, salida or f"mapa_{mg._slug(provincia)}_capacidad_productiva_blender.jpg", trabajo=trabajo, capa=capa,
                               limites=dict(archivo=mg.ARCHIVO_LIMITES, campo="TOPONIMIA"), bandera=bandera, pastel=pastel, autor=autor, ancho=ancho,
                               muestras=muestras, gpu=gpu, blender=blender, mostrar=mostrar, titulo=titulo or mg._bonito(provincia), progreso=progreso,

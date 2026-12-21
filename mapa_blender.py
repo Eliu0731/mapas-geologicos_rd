@@ -347,7 +347,7 @@ def _componer(src, provincia, anio, autor, pal, pct=None, nombres=None, T=None, 
         borde = ((60, 60, 60) if oscuro else (225, 225, 225)) if bajo_contraste else None
         dr.rectangle([lx, y, lx + 173 * S, y + 82 * S], fill=pal[c], outline=borde)
         for j, t_ in enumerate(lin_l[k]): dr.text((lx + 235 * S, y - 8 * S + j * tam_l * 1.12 * S), t_, font=f_l, fill=texto)
-    pie_base = T.get("pie") or f"{autor} | Datos: Esri Land Cover {anio} (Sentinel-2, 10 m) y Copernicus GLO-30 | Render: Blender (Cycles)"
+    pie_base = T.get("pie") or f"{autor} | Datos: Esri Land Cover {anio} (Sentinel-2, 10 m) y SRTM / Terrarium | Render: Blender (Cycles)"
     extra = [t for cond, t in ((any(r["tipo"] in ("pueblo", "pico", "montana") for r in (rotulos or [])), "poblados/cimas: GeoNames"), (any(r["tipo"] == "rio" for r in (rotulos or [])), "ríos: OpenStreetMap")) if cond]
     if extra: pie_base = pie_base.rstrip(" .") + ". Además: " + ", ".join(extra) + "."
     pie_t, pie_f = _ajustar(dr, pie_base, F, 68, CW - 160 * S, tam_min=0.84)   # un pie largo se encoge un poco para caber…

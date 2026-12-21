@@ -21,7 +21,7 @@ FUENTE = "Servicio Geológico Nacional (SGN), mapa geológico 1:250 000 en plano
 
 # ------------------------------------------------------------------ créditos editables
 CREDITOS_BASE = dict(elaboracion="@elisaurysuárez", inspirado="", datos_plano=FUENTE,
-                     datos_3d="SGN (mapa geológico 1:250 000) y Copernicus GLO-30", limites="IGN", render="Blender (Cycles)",
+                     datos_3d="SGN (mapa geológico 1:250 000) y SRTM / Terrarium", limites="IGN", render="Blender (Cycles)",
                      nota_plano="Los límites internos pueden ser aproximados (escala del mapa original).", nota_3d="", personalizado="")
 
 
@@ -207,14 +207,14 @@ def instalar_blender(destino="blender_portable"):
 def generar_geologia(provincia, salida=None, trabajo="trabajo_geologia", carpeta_datos="datos_sgn", autor="@elisaurysuárez", ancho=3000, muestras=32,
                      gpu=False, blender=None, bandera=False, pastel=True, mostrar=False, subtitulo=None, subtitulo2=None, plano_geom=None, pie=None, titulo=None, progreso=None,
                      pueblos=0, picos=0, montanas=0, rios=False, tam_rotulos=None, **kw):
-    """Mapa 3D (relieve Copernicus GLO-30 + Blender/Cycles) coloreado con las unidades del plano geológico del SGN.
+    """Mapa 3D (relieve SRTM / Terrarium + Blender/Cycles) coloreado con las unidades del plano geológico del SGN.
     ancho: px del render (3000 = alta calidad; 1200 = borrador). muestras: calidad de Cycles (32 = buena; 8-16 = rápida).
     pueblos/picos/montanas = n.º de rótulos (GeoNames) y rios=True (OpenStreetMap): capas opcionales sobre el 3D, igual que en el mapa plano."""
     import mapa_cobertura as mc, mapa_blender as mb
     plano, geom = plano_geom or leer_geologia(provincia, carpeta_datos)
     capa = sg.capa_de_plano(plano, geom, nombre_max=80)       # la leyenda 3D parte los nombres largos en hasta 3 líneas (ya no hace falta acortarlos tanto)
     capa["textos"] = dict(sub1=(subtitulo if subtitulo is not None else "Mapa geológico"), sub2=(subtitulo2 if subtitulo2 is not None else "Unidades del plano del SGN"), pastel="% del área", clases="Unidad (código · descripción)",
-                          pie=pie if pie is not None else f"{autor} | Datos: SGN (mapa geológico 1:250 000) y Copernicus GLO-30 | Límites: IGN | Render: Blender (Cycles)")
+                          pie=pie if pie is not None else f"{autor} | Datos: SGN (mapa geológico 1:250 000) y SRTM / Terrarium | Límites: IGN | Render: Blender (Cycles)")
     return mb.generar_blender(provincia, salida or f"mapa_{_slug(provincia)}_geologia_blender.jpg", trabajo=trabajo, capa=capa,
                               limites=dict(archivo=ARCHIVO_LIMITES, campo="TOPONIMIA"), bandera=bandera, pastel=pastel, autor=autor, ancho=ancho,
                               muestras=muestras, gpu=gpu, blender=blender, mostrar=mostrar, titulo=titulo or _bonito(provincia), progreso=progreso,

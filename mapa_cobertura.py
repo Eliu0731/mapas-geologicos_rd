@@ -3,10 +3,10 @@
 Uso (terminal):   python mapa_cobertura.py "La Vega" -o lavega.jpg
 Uso (Python):     from mapa_cobertura import generar; generar("La Vega")
 
-Datos (todo público, sin cuentas): Esri Sentinel-2 10m Land Cover (ArcGIS ImageServer), Copernicus GLO-30 (AWS),
+Datos (todo público, sin cuentas): Esri Sentinel-2 10m Land Cover (ArcGIS ImageServer), SRTM / Terrarium (AWS Terrain Tiles, ~19 m),
 límite administrativo de OpenStreetMap (Nominatim).
 """
-import argparse, glob, io, json, math, os, re, sys, time, unicodedata
+import argparse, glob, hashlib, io, json, math, os, re, sys, time, unicodedata
 from concurrent.futures import ThreadPoolExecutor
 import numpy as np, httpx
 from PIL import Image, ImageDraw, ImageFont
@@ -16,6 +16,7 @@ import rasterio
 from rasterio.io import MemoryFile
 from rasterio.transform import from_origin
 from rasterio.warp import reproject, Resampling
+import mdt
 
 EPSG = 32619                      # UTM 19N cubre toda la República Dominicana
 ESRI = "https://ic.imagery1.arcgis.com/arcgis/rest/services/Sentinel2_10m_LandCover/ImageServer/exportImage"
@@ -156,41 +157,31 @@ def cargar_datos(provincia, trabajo="trabajo_cobertura", anio=2024, dem=None, qu
     if nub.any() and not nub.all(): lc = lc[tuple(ndi.distance_transform_edt(nub, return_distances=False, return_indices=True))]
     pal = {c: v for c, v in PAL.items() if c not in quitar_clases}
 
-    # ---- DEM ----
-    df = f"{trabajo}/{slug}_dem.npy"
-    if os.path.exists(df) and np.load(df, mmap_mode="r").shape == (H, W) and dem is None:
+    # ---- DEM (MDT): SRTM / Terrarium (AWS Terrain Tiles, ~19 m) o GeoTIFF propios separados por ";" ----
+    fuente = "terrarium" if dem is None else str(dem).strip()
+    clave = "dem_terrarium" if fuente == "terrarium" else "dem_propio_" + hashlib.md5(fuente.encode()).hexdigest()[:8]
+    df = f"{trabajo}/{slug}_{clave}.npy"
+    if os.path.exists(df) and np.load(df, mmap_mode="r").shape == (H, W):
         z = np.load(df)
     else:
-        archivos = []
-        if dem is None:
-            lon0, lat0 = Transformer.from_crs(EPSG, 4326, always_xy=True).transform(X0, Y0)
-            lon1, lat1 = Transformer.from_crs(EPSG, 4326, always_xy=True).transform(X1, Y1)
-            for la in range(math.floor(min(lat0, lat1)), math.floor(max(lat0, lat1)) + 1):
-                for lo in range(math.floor(min(lon0, lon1)), math.floor(max(lon0, lon1)) + 1):
-                    n = f"Copernicus_DSM_COG_10_{'N' if la>=0 else 'S'}{abs(la):02d}_00_{'E' if lo>=0 else 'W'}{abs(lo):03d}_00_DEM"
-                    f = f"{trabajo}/{n}.tif"
-                    if not os.path.exists(f):
-                        r = None
-                        for intento in range(4):
-                            try:
-                                r = httpx.get(f"https://copernicus-dem-30m.s3.amazonaws.com/{n}/{n}.tif", timeout=300, follow_redirects=True)
-                                if r.status_code in (200, 404): break
-                            except Exception:
-                                pass
-                            time.sleep(2 + 2 * intento)
-                        if r is None or r.status_code != 200:
-                            print(f"  AVISO: no se pudo bajar {n} (código {getattr(r, 'status_code', 'sin respuesta')}); esa zona saldrá sin relieve"); continue
-                        open(f, "wb").write(r.content)
-                    archivos.append(f)
-        else:
-            for pat in dem.split(";"): archivos += glob.glob(pat.strip())
-        if not archivos: raise SystemExit("No hay DEM para esta zona")
         z = np.full((H, W), np.nan, np.float32); tf = from_origin(X0, Y1, RES, RES)
-        for f in archivos:
-            with rasterio.open(f) as s:
-                tmp = np.full((H, W), np.nan, np.float32)
-                reproject(rasterio.band(s, 1), tmp, dst_transform=tf, dst_crs=f"EPSG:{EPSG}", resampling=Resampling.cubic, dst_nodata=np.nan)
-                m = np.isnan(z) & ~np.isnan(tmp); z[m] = tmp[m]
+
+        def _poner(src_band, **kw):
+            tmp = np.full((H, W), np.nan, np.float32)
+            reproject(src_band, tmp, dst_transform=tf, dst_crs=f"EPSG:{EPSG}", resampling=Resampling.cubic, dst_nodata=np.nan, **kw)
+            m = np.isnan(z) & ~np.isnan(tmp); z[m] = tmp[m]
+        if fuente == "terrarium":
+            T_ll = Transformer.from_crs(EPSG, 4326, always_xy=True)
+            ll = [T_ll.transform(x, y) for x in (X0, X1) for y in (Y0, Y1)]
+            bb = (min(p[0] for p in ll), min(p[1] for p in ll), max(p[0] for p in ll), max(p[1] for p in ll))
+            mos, tf_m = mdt.terrarium(bb, carpeta=f"{trabajo}/terrarium"); print(f"  DEM: SRTM / Terrarium · mosaico {mos.shape[1]}×{mos.shape[0]}")
+            _poner(mos, src_transform=tf_m, src_crs="EPSG:3857")
+        else:                                                              # GeoTIFF propios (cualquier CRS), separados por ";"
+            archivos = []
+            for pat in fuente.split(";"): archivos += glob.glob(pat.strip())
+            if not archivos: raise SystemExit("No hay DEM para esta zona")
+            for f in archivos:
+                with rasterio.open(f) as s_: _poner(rasterio.band(s_, 1))
         z = np.nan_to_num(z, nan=0.0); np.save(df, z)
 
     return dict(slug=slug, lc=lc, z=z, X0=X0, Y1=Y1, W=W, H=H, RES=RES, K=K, polys=polys, tr=tr, pal={c: v for c, v in PAL.items() if c not in quitar_clases})
@@ -270,7 +261,7 @@ def _pastel_x_min(cx, R, S, F, pct=None):
 def generar(provincia, salida=None, trabajo="trabajo_cobertura", anio=2024, dem=None, autor="@elisaurysuárez",
             tinte_relieve=1.9, exageracion=2.2, mostrar=True, quitar_clases=(), limites=None, titulo=None, subtitulo=None, fuente_limites=None, pastel=True):
     """provincia: nombre en Nominatim (p. ej. 'La Vega'). quitar_clases: códigos a ocultar (4 = vegetación inundada, 9 = nieve/hielo, 8 = suelo desnudo...);
-    sus píxeles pasan a la clase vecina y desaparecen de la leyenda. dem: None = Copernicus GLO-30, o ruta(s) GeoTIFF separadas por ';'."""
+    sus píxeles pasan a la clase vecina y desaparecen de la leyenda. dem: None = SRTM / Terrarium (~19 m), o ruta(s) GeoTIFF separadas por ';'."""
     global FUENTE_LIMITES
     FUENTE_LIMITES = limites          # p. ej. dict(archivo="provincias.gpkg", campo="TOPONIMIA") para usar el IGN en vez de OSM
     fuente_lim = fuente_limites or ("IGN (División Político-Administrativa 2023)" if limites else "OpenStreetMap")
@@ -340,7 +331,7 @@ def generar(provincia, salida=None, trabajo="trabajo_cobertura", anio=2024, dem=
         img.paste(Image.new("RGB", sil.size, (0, 0, 0)), (int(CW - 640 * S), int(CH_ - 470 * S)), sil)
         for k, c in enumerate(pal):
             r_, c_ = divmod(k, 4); dr.rectangle([CW - (380 - c_ * 62) * S, CH_ - (470 - r_ * 62) * S, CW - (322 - c_ * 62) * S, CH_ - (412 - r_ * 62) * S], fill=pal[c])
-    centro(f"{autor} | Datos: Esri Land Cover {anio} (Sentinel-2, 10 m) y Copernicus GLO-30 | Límite: {fuente_lim}", (CH_ / S) - 170, F("Regular", 62), fill=(30, 30, 30))
+    centro(f"{autor} | Datos: Esri Land Cover {anio} (Sentinel-2, 10 m) y SRTM / Terrarium | Límite: {fuente_lim}", (CH_ / S) - 170, F("Regular", 62), fill=(30, 30, 30))
     img.convert("RGB").save(salida, quality=93)
     print("listo:", salida, img.size)
     if mostrar:

@@ -73,7 +73,7 @@ def generar_una(provincia, tipo, calidad, creditos, titulo=None, subtitulo=None,
     if tipo == "capacidad3d":
         sal = os.path.join(carpeta, f"mapa_{_slug(provincia)}_capacidad_productiva_blender.jpg")
         k3 = kw("3d")
-        if c["datos_3d"] == CREDITOS_BASE["datos_3d"]: k3["datos"] = "Capacidad productiva de los suelos y Copernicus GLO-30"      # si editaste «Datos (mapa 3D)», se respeta tu texto
+        if c["datos_3d"] == CREDITOS_BASE["datos_3d"]: k3["datos"] = "Capacidad productiva de los suelos y SRTM / Terrarium"      # si editaste «Datos (mapa 3D)», se respeta tu texto
         mcap.generar_capacidad_3d(provincia, salida=sal, autor=c["elaboracion"], ancho=ancho, muestras=muestras, gpu=gpu, blender=blender, trabajo="trabajo",
                                   pueblos=pueblos, picos=picos, montanas=montanas, rios=rios, carpeta_datos=carpeta_datos, tam_rotulos=tam_rotulos,
                                   pie=armar_creditos("3d", **k3), titulo=titulo or None, subtitulo=subtitulo, subtitulo2=subtitulo2, progreso=progreso, fondo=fondo)
@@ -146,7 +146,7 @@ def mostrar(carpeta="salidas_geologia"):
         sl_tp.disabled = not cb_pueblos.value; sl_tk.disabled = not cb_picos.value; sl_tm.disabled = not cb_montanas.value
     for _cb in (cb_pueblos, cb_picos, cb_montanas): _cb.observe(_act_tam, names="value")
     _act_tam()
-    cb_relieve = W.Checkbox(value=False, description="Relieve (DEM Copernicus GLO-30) bajo la capa", indent=False, layout=W.Layout(width="360px"))
+    cb_relieve = W.Checkbox(value=False, description="Relieve (MDT SRTM / Terrarium, ~19 m) bajo la capa", indent=False, layout=W.Layout(width="360px"))
     sl_transp = W.IntSlider(value=0, min=0, max=90, step=5, description="Transparencia capa", readout_format="d", layout=W.Layout(width="420px"), style={"description_width": "130px"})
     sl_exag = W.FloatSlider(value=2.0, min=1.0, max=6.0, step=0.5, description="Exageración relieve", layout=W.Layout(width="420px"), style={"description_width": "130px"})
     cb_huella = W.Checkbox(value=False, description="Gráfico: huella edificada sobre cada clase de suelo (descarga edificios; más lento)", indent=False, layout=W.Layout(width="560px"))
