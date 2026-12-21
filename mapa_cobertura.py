@@ -62,6 +62,16 @@ def _limite_archivo(nombre, destino):
     json.dump({"type": "Feature", "properties": {}, "geometry": mapping(g)}, open(destino, "w")); print("límite (archivo):", nombre, "<-", os.path.basename(f["archivo"]))
 
 
+# Unidades que se dibujan juntas aunque se pida solo la primera: el Distrito Nacional queda dentro de Santo Domingo
+# (si no, el mapa de Santo Domingo deja un hueco). El título y el nombre del archivo siguen siendo los de la provincia pedida.
+UNIR_SIEMPRE = {"santo domingo": "Santo Domingo + Distrito Nacional"}
+
+
+def limite_de(provincia):
+    """Nombre del límite que se usa para `provincia` (aplica UNIR_SIEMPRE)."""
+    return UNIR_SIEMPRE.get(_norm(provincia), provincia)
+
+
 def descargar_limite(nombre, destino):
     """Acepta varias unidades unidas con «+» (p. ej. «Santo Domingo + Distrito Nacional»): une sus polígonos."""
     if "+" in nombre:
@@ -114,8 +124,9 @@ def _fuente(nombre, tam):
 def cargar_datos(provincia, trabajo="trabajo_cobertura", anio=2024, dem=None, quitar_clases=(), sin_lc=False):
     """Descarga/lee límite, cobertura Esri y DEM. Devuelve dict con lc (10 m), z (10 m), rejilla y polígonos."""
     slug = _slug(provincia); os.makedirs(trabajo, exist_ok=True)
-    gj = f"{trabajo}/{slug}.geojson"
-    if not os.path.exists(gj): descargar_limite(provincia, gj)
+    nombre_lim = limite_de(provincia)                                   # Santo Domingo -> Santo Domingo + Distrito Nacional (el título no cambia)
+    gj = f"{trabajo}/{_slug(nombre_lim)}.geojson"
+    if not os.path.exists(gj): descargar_limite(nombre_lim, gj)
     g = json.load(open(gj))["geometry"]
     polys = [g["coordinates"]] if g["type"] == "Polygon" else g["coordinates"]
     tr = Transformer.from_crs(4326, EPSG, always_xy=True)

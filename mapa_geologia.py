@@ -59,15 +59,51 @@ def provincias():
     return sorted({_bonito(str(v)) for v in _limites().TOPONIMIA})
 
 
-def _geom_provincia(provincia):
-    g = _limites(); g = g[g.TOPONIMIA.apply(sg.clave) == sg.clave(provincia)]
+# Unidades que se dibujan juntas aunque se pida solo la primera: el Distrito Nacional queda dentro de Santo Domingo
+# (si no, el mapa de Santo Domingo deja un hueco). El título y el nombre del archivo siguen siendo los de la provincia pedida.
+UNIR_SIEMPRE = {"santodomingo": ["Santo Domingo", "Distrito Nacional"]}
+
+
+def partes_de(provincia):
+    """Unidades del IGN que forman el mapa de `provincia` (aplica UNIR_SIEMPRE)."""
+    return UNIR_SIEMPRE.get(sg.clave(provincia), [provincia])
+
+
+def _geom_provincia(provincia, unir=True):
+    """Geometría (EPSG:32619) de la provincia; con unir=True, Santo Domingo incluye el Distrito Nacional."""
+    claves = {sg.clave(n) for n in (partes_de(provincia) if unir else [provincia])}
+    g = _limites(); g = g[g.TOPONIMIA.apply(sg.clave).isin(claves)]
     if g.empty: raise SystemExit(f"No encuentro «{provincia}». Nombres válidos: {', '.join(provincias())}")
-    return g.geometry.union_all()
+    geo = g.geometry.union_all()
+    return geo.buffer(1).buffer(-1) if len(claves) > 1 else geo          # cierra las rendijas entre límites vecinos
+
+
+def _combinar(plano, extra, geom_extra, nombre_extra):
+    """Pone las unidades de `extra` (p. ej. el plano del DN) dentro de `geom_extra` y las de `plano` fuera de ella.
+    Las que comparten código se juntan en una sola unidad (color y leyenda del plano principal)."""
+    unidades = []
+    for u in plano["unidades"]:
+        g = u["geom"].difference(geom_extra)
+        if not g.is_empty: unidades.append(dict(u, geom=g))
+    por_codigo = {u["codigo"]: u for u in unidades if u["codigo"]}
+    for u in extra["unidades"]:
+        g = u["geom"].intersection(geom_extra)
+        if g.is_empty: continue
+        if u["codigo"] and u["codigo"] in por_codigo:
+            v = por_codigo[u["codigo"]]; v["geom"] = v["geom"].union(g); v["area"] = v.get("area", 0) + g.area
+        else:
+            n = dict(u, geom=g, area=g.area, y_ley=u.get("y_ley", 1e9) + 1e6)     # las unidades solo del DN, al final de la leyenda
+            unidades.append(n)
+            if n["codigo"]: por_codigo[n["codigo"]] = n
+    unidades.sort(key=lambda u: (u.get("y_ley", 1e9), -u.get("area", 0)))
+    return dict(plano, unidades=unidades, metodo=f"{plano.get('metodo', '')} + {nombre_extra}",
+                sub2=f"escala de origen 1:250 000 · planos SGN de la provincia (1:100 000) y del {nombre_extra} (1:{extra.get('escala', 50000):,.0f})".replace(",", " "))
 
 
 def leer_geologia(provincia, carpeta_datos="datos_sgn", verbose=True, capa=None):
     """Descarga el plano del SGN y devuelve (plano, geometría de la provincia en EPSG:32619).
-    capa = ruta de una capa geológica propia (GeoPackage, Shapefile…): se usa en lugar del plano del SGN (ver capa_propia.py)."""
+    capa = ruta de una capa geológica propia (GeoPackage, Shapefile…): se usa en lugar del plano del SGN (ver capa_propia.py).
+    Santo Domingo incluye el Distrito Nacional: con los planos del SGN se lee también el plano del DN y se pone en su sitio."""
     geom = _geom_provincia(provincia)
     if capa:
         import capa_propia
@@ -75,7 +111,17 @@ def leer_geologia(provincia, carpeta_datos="datos_sgn", verbose=True, capa=None)
         return capa_propia.leer_capa(capa, geom, verbose=verbose), geom
     pdf = sg.descargar_plano(provincia, carpeta_datos)
     if verbose: print(f"{provincia}:")
-    return sg.leer_plano(pdf, geom, verbose=verbose), geom
+    plano = sg.leer_plano(pdf, geom, verbose=verbose)
+    for extra in partes_de(provincia)[1:]:
+        try:
+            g_extra = _geom_provincia(extra, unir=False)
+            if verbose: print(f"  + {extra}:")
+            p_extra = sg.leer_plano(sg.descargar_plano(extra, carpeta_datos), g_extra, verbose=verbose)
+            plano = _combinar(plano, p_extra, g_extra, extra)
+        except BaseException as e:
+            if isinstance(e, KeyboardInterrupt): raise
+            print(f"  AVISO: no pude leer el plano de {extra} ({repr(e)[:120]}); esa parte queda con lo que traiga el plano de {provincia}.")
+    return plano, geom
 
 
 def _pct(plano, geom):
