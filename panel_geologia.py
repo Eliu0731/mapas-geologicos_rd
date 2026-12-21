@@ -167,18 +167,22 @@ def mostrar(carpeta="salidas_geologia"):
     # ---- fuente de la geología: planos del SGN (descarga automática) o una capa propia (GeoPackage, Shapefile en .zip, GeoJSON) ----
     tb_fuente = W.ToggleButtons(options=[("Planos del SGN (automático)", "sgn"), ("Mi capa geológica", "propia")], description="Geología",
                                 style={"description_width": "110px", "button_width": "230px"})
-    t_capa = W.Text(value="", description="Ruta de la capa", placeholder="p. ej. /content/drive/MyDrive/geologia.gpkg · vacío = la que subas o geologia.gpkg en tu Drive",
+    t_capa = W.Text(value="", continuous_update=False, description="Ruta o enlace", placeholder="vacío = tu capa fija de Drive (geologia.gpkg) · o una ruta / enlace de Drive / la que subas",
                     layout=W.Layout(width="620px"), style={"description_width": "110px"})
     up_capa = W.FileUpload(accept=".gpkg,.geojson,.json,.zip", multiple=False, description="Subir capa")
     html_capa = W.HTML()
-    caja_capa = W.VBox([W.HTML("<span style='font:12px sans-serif;color:#555'>Usa tu capa desde Drive (corre antes la celda «Montar Google Drive») o súbela aquí. "
-                               "Formatos: GeoPackage, GeoJSON o Shapefile en .zip. La simbología sale del campo de código (SIGLAS) y la leyenda de la descripción (DLO).</span>"),
+    caja_capa = W.VBox([W.HTML("<span style='font:12px sans-serif;color:#555'>Por defecto usa tu capa fija de Google Drive (geologia.gpkg): se baja sola la primera vez. "
+                               "Para usar otra, pega su ruta o enlace de Drive, o súbela aquí. Formatos: GeoPackage, GeoJSON o Shapefile en .zip. "
+                               "La simbología sale del campo de código (SIGLAS) y la leyenda de la descripción (DLO).</span>"),
                         t_capa, up_capa, html_capa])
 
     def ruta_capa():
-        """Ruta de la capa propia: la escrita, la subida o geologia.gpkg en Drive (y si es .zip, lo descomprime)."""
-        import glob, zipfile
+        """Ruta de la capa propia: la escrita (ruta o enlace de Drive), la subida o, si no hay ninguna, la capa fija de Drive
+        (y si falla la descarga, geologia.gpkg en el Drive montado). Si es .zip, lo descomprime."""
+        import glob, zipfile, capa_propia as cp_
         r = t_capa.value.strip() or estado.get("capa_subida")
+        if r and not os.path.exists(r) and cp_.id_drive(r): r = cp_.bajar_drive(r)          # enlace de Drive pegado
+        if not r: r = cp_.bajar_drive(cp_.ENLACE_DRIVE)                                        # la capa fija de Drive
         if not r:
             for pat in ("/content/drive/MyDrive/geologia.gpkg", "/content/drive/MyDrive/*/geologia.gpkg", "/content/drive/MyDrive/*/*/geologia.gpkg"):
                 hall = sorted(glob.glob(pat))
@@ -190,8 +194,9 @@ def mostrar(carpeta="salidas_geologia"):
         return r
 
     def info_capa(_=None):
-        r = ruta_capa()
-        if not r: html_capa.value = "<span style='font:12px sans-serif;color:#a60'>Aún no hay capa: escribe la ruta, súbela o monta Drive con geologia.gpkg.</span>"; return
+        html_capa.value = "<span style='font:12px sans-serif;color:#555'>Buscando la capa (la primera vez se baja de Google Drive)…</span>"
+        with out: r = ruta_capa()
+        if not r: html_capa.value = "<span style='font:12px sans-serif;color:#a60'>No pude bajar la capa de Drive: revisa que esté compartida con «cualquiera con el enlace», monta Drive o súbela aquí.</span>"; return
         if not os.path.exists(r): html_capa.value = f"<span style='font:12px sans-serif;color:#b00'>No encuentro «{r}».</span>"; return
         try:
             import pyogrio, capa_propia as cp_

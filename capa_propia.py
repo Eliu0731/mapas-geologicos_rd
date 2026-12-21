@@ -43,6 +43,63 @@ ROCAS = [
 ]
 ORDEN_EDAD = {k: i for i, (k, _) in enumerate(EDADES)}
 
+# Capa geológica propia fija (Google Drive, compartida con «cualquiera con el enlace»): «Mi capa geológica» la baja sola.
+ENLACE_DRIVE = "https://drive.google.com/file/d/1yFNmunuz9YaV7fTqwfFPo36QtwyoZWdC/view?usp=drive_link"
+
+
+def id_drive(texto):
+    """Id de un archivo de Google Drive a partir de su enlace (…/file/d/ID/…, ?id=ID) o el id suelto; None si no parece un enlace de Drive."""
+    t = str(texto or "").strip()
+    m = re.search(r"/d/([\w-]{20,})", t) or re.search(r"[?&]id=([\w-]{20,})", t)
+    if m: return m.group(1)
+    return t if re.fullmatch(r"[\w-]{25,}", t) else None
+
+
+def _tipo(ruta):
+    """Extensión según el contenido del archivo (GeoPackage, zip o GeoJSON); None si no es ninguno (p. ej. una página de error HTML)."""
+    try: cab = open(ruta, "rb").read(64)
+    except Exception: return None
+    if cab.startswith(b"SQLite format 3"): return ".gpkg"
+    if cab.startswith(b"PK"): return ".zip"
+    if cab.lstrip()[:1] == b"{": return ".geojson"
+    return None
+
+
+def bajar_drive(enlace=ENLACE_DRIVE, carpeta="capas_propias/drive", nombre=None, verbose=True):
+    """Baja (una sola vez por sesión) el archivo de Drive del enlace y devuelve su ruta, o None si no se pudo.
+    Funciona sin iniciar sesión si el archivo está compartido con «cualquiera con el enlace». `nombre`: nombre del archivo guardado (sale en el pie)."""
+    fid = id_drive(enlace)
+    if not fid: return None
+    nombre = nombre or ("geologia" if fid == id_drive(ENLACE_DRIVE) else f"drive_{fid}")
+    os.makedirs(carpeta, exist_ok=True)
+    for ext in (".gpkg", ".zip", ".geojson"):                              # ya bajado antes en esta sesión
+        r = os.path.join(carpeta, f"{nombre}{ext}")
+        if os.path.exists(r) and _tipo(r) == ext: return r
+    tmp = os.path.join(carpeta, f"{nombre}.descarga")
+    if verbose: print("Bajando tu capa geológica desde Google Drive…")
+    try:                                                                    # gdown (viene en Colab) maneja el aviso de «archivo grande» de Drive
+        try: import gdown
+        except ImportError:
+            import subprocess, sys; subprocess.run([sys.executable, "-m", "pip", "install", "-q", "gdown"], check=False); import gdown
+        gdown.download(id=fid, output=tmp, quiet=True)
+    except Exception as e:
+        if verbose: print("  gdown no pudo:", repr(e)[:120])
+    if not _tipo(tmp):                                                      # respaldo: descarga directa
+        try:
+            import httpx
+            r_ = httpx.get(f"https://drive.usercontent.google.com/download?id={fid}&export=download&confirm=t", follow_redirects=True, timeout=300)
+            if r_.status_code == 200: open(tmp, "wb").write(r_.content)
+        except Exception as e:
+            if verbose: print("  descarga directa no pudo:", repr(e)[:120])
+    ext = _tipo(tmp)
+    if not ext:
+        if os.path.exists(tmp): os.remove(tmp)
+        if verbose: print("  No pude bajarla: revisa que el archivo esté compartido con «cualquiera con el enlace», o monta Drive / súbela en el panel.")
+        return None
+    dest = os.path.join(carpeta, f"{nombre}{ext}"); os.replace(tmp, dest)
+    if verbose: print(f"  lista: {dest} ({os.path.getsize(dest) / 1e6:.1f} MB)")
+    return dest
+
 
 def _n(s):
     """minúsculas sin tildes ni espacios dobles (para comparar textos)."""
