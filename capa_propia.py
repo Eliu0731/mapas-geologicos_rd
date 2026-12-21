@@ -220,4 +220,5 @@ def leer_capa(ruta, geom_prov, capa=None, campo_codigo=None, campo_desc=None, ma
     if verbose: print(f"  unidades: {len(unidades)} · cobertura {cob * 100:.0f}% de la provincia")
     base = os.path.basename(ruta)
     return dict(unidades=unidades, escala=250000, epsg_origen=crs, cobertura=cob, metodo="capa propia", archivo=base,
-                fuente=f"capa geológica propia ({base})", sub2="Capa geológica propia", titulo_leyenda="Leyenda (unidades de la capa geológica)")
+                fuente=f"capa geológica propia ({base})", sub2="",          # sin subtítulo 2: la fuente ya va en los créditos del pie
+                titulo_leyenda="Leyenda (unidades de la capa geológica)")

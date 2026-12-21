@@ -171,7 +171,7 @@ def generar_plano(provincia, salida=None, carpeta_datos="datos_sgn", dpi=200, gp
     _r = fig.canvas.get_renderer()
     while _t.get_fontsize() > 14 and _t.get_window_extent(_r).width > 0.92 * fig.bbox.width: _t.set_fontsize(_t.get_fontsize() - 1)   # título que cabe en el ancho
     fig.text(0.5, 1 - 1.15 / FH, (subtitulo if subtitulo is not None else "Mapa geológico"), ha="center", va="center", fontsize=15, color="#222")
-    fig.text(0.5, 1 - 1.55 / FH, (subtitulo2 if subtitulo2 is not None else (plano["sub2"] if plano.get("sub2") else f"escala de origen 1:250 000 · plano provincial SGN 1:100 000" + (" (DN: 1:50 000)" if plano["escala"] < 60000 else ""))), ha="center", va="center", fontsize=11.5, color="#333")
+    fig.text(0.5, 1 - 1.55 / FH, (subtitulo2 if subtitulo2 is not None else (plano["sub2"] if "sub2" in plano else f"escala de origen 1:250 000 · plano provincial SGN 1:100 000" + (" (DN: 1:50 000)" if plano["escala"] < 60000 else ""))), ha="center", va="center", fontsize=11.5, color="#333")
     # leyenda
     L_ax = fig.add_axes([legx, 0.0, legw, 1.0], facecolor="none"); L_ax.axis("off"); L_ax.set_xlim(0, legw * FW); L_ax.set_ylim(0, FH)
     y = legy0 * FH if not leg_en_pie else (legy0 * FH)
@@ -219,7 +219,7 @@ def generar_geologia(provincia, salida=None, trabajo="trabajo_geologia", carpeta
     import mapa_cobertura as mc, mapa_blender as mb
     plano, geom = plano_geom or leer_geologia(provincia, carpeta_datos, capa=capa)
     capa = sg.capa_de_plano(plano, geom, nombre_max=80)       # la leyenda 3D parte los nombres largos en hasta 3 líneas (ya no hace falta acortarlos tanto)
-    capa["textos"] = dict(sub1=(subtitulo if subtitulo is not None else "Mapa geológico"), sub2=(subtitulo2 if subtitulo2 is not None else ("Unidades de la capa geológica propia" if plano.get("metodo") == "capa propia" else "Unidades del plano del SGN")), pastel="% del área", clases="Unidad (código · descripción)",
+    capa["textos"] = dict(sub1=(subtitulo if subtitulo is not None else "Mapa geológico"), sub2=(subtitulo2 if subtitulo2 is not None else ("" if plano.get("metodo") == "capa propia" else "Unidades del plano del SGN")), pastel="% del área", clases="Unidad (código · descripción)",
                           pie=pie if pie is not None else f"{autor} | Datos: {plano.get('fuente', 'SGN (mapa geológico 1:250 000)')} y SRTM / Terrarium | Límites: IGN | Render: Blender (Cycles)")
     return mb.generar_blender(provincia, salida or f"mapa_{_slug(provincia)}_geologia_blender.jpg", trabajo=trabajo, capa=capa,
                               limites=dict(archivo=ARCHIVO_LIMITES, campo="TOPONIMIA"), bandera=bandera, pastel=pastel, autor=autor, ancho=ancho,
