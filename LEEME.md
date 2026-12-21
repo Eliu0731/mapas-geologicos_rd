@@ -101,3 +101,10 @@ Programáticamente: `generar_geologia(provincia, fondo="pizarra")` (o una tupla 
 ## MDT (21-dic-2026)
 - El único MDT es **SRTM / Terrarium** (AWS Terrain Tiles, ~19 m a zoom 13), igual que la opción «SRTM / Terrarium» de Mapas Atlas. Sirve para el 3D (Blender) y para el relieve bajo la capa del mapa plano. Ya no se usa Copernicus GLO-30.
 - Las teselas se guardan (`trabajo*/terrarium/`, `datos_sgn/terrarium/`) para no bajarlas otra vez. Con `dem="ruta*.tif"` se puede usar un GeoTIFF propio.
+
+## Capa geológica propia (21-dic-2026)
+- En el panel, **Geología → Mi capa geológica** usa tu propia capa en lugar de los planos PDF del SGN, para la geología plano y 3D. La opción de siempre («Planos del SGN») sigue igual.
+- **Cómo cargarla en Colab:** escribe la ruta (p. ej. `/content/drive/MyDrive/geologia.gpkg`, tras correr la celda «Montar Google Drive»), o súbela con el botón **Subir capa**. Si dejas la ruta vacía, busca `geologia.gpkg` en tu Drive. Formatos: GeoPackage, GeoJSON o Shapefile en `.zip`. Cualquier CRS (se pasa a UTM 19N).
+- **Simbología:** una unidad por **SIGLAS** (código); la leyenda usa **DLO** (descripción); el orden y el color salen de la edad (**SERIE**, o **SISTEMA** si falta) con colores de la carta cronoestratigráfica, y las rocas ígneas, metamórficas y los depósitos cuaternarios toman su color del tipo de roca (DLO / LITO_1). Si la capa trae un campo `color` en hexadecimal (`#a6d84a`), se usa ese color tal cual. En la capa 1:250 000 de RD, ID 0 (mar) se omite e ID 5000 sale como «Cuerpos de agua».
+- Los archivos salen como `mapa_<provincia>_geologia_capa.png/.gpkg` (y `_capa_blender.jpg` en 3D), para no pisar los del SGN. El pie dice «Datos: capa geológica propia (archivo)» salvo que edites ese campo en **Créditos**.
+- Por código: `generar_plano("La Vega", capa="ruta.gpkg")`, `generar_geologia(..., capa=...)` o `python mapa_geologia.py "La Vega" --capa ruta.gpkg`.

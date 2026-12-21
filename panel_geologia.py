@@ -43,18 +43,27 @@ CAMPOS = [  # (clave, etiqueta, ayuda)
 
 def generar_una(provincia, tipo, calidad, creditos, titulo=None, subtitulo=None, subtitulo2=None, progreso=None, blender=None, gpu=False, carpeta="salidas_geologia", carpeta_datos="datos_sgn",
                 pueblos=0, picos=0, montanas=0, rios=False, construida=False, fondo="blanco",
-                relieve=False, transparencia=None, exageracion=2.0, huella=False, tam_rotulos=None):
+                relieve=False, transparencia=None, exageracion=2.0, huella=False, tam_rotulos=None, capa=None):
     """Genera UN mapa y devuelve la lista de archivos creados. `creditos` = dict con las claves de CREDITOS_BASE.
     tipo: "plano" (geología), "capacidad" (capacidad productiva; con huella=True, más el gráfico de huella edificada por clase de suelo), "3d" (geología en Blender)
     o "capacidad3d" (capacidad productiva en Blender, igual que el 3D de geología).
     pueblos/picos/montanas/rios: capas opcionales en todos los tipos (en el 3D se dibujan sobre el relieve); construida (huella de edificios): solo en los mapas planos.
     tam_rotulos: tamaño de los nombres, dict(pueblos=1.0, picos=1.0, montanas=1.0) (1.0 = estándar; 0.7 = 30 % más pequeño).
     relieve/transparencia/exageracion/huella: solo para tipo="capacidad" (relieve sombreado bajo la capa; % de transparencia de la capa; exageración vertical).
-    fondo: solo para el mapa 3D (nombre de mapa_blender.FONDOS o tupla (r,g,b))."""
+    fondo: solo para el mapa 3D (nombre de mapa_blender.FONDOS o tupla (r,g,b)).
+    capa: ruta de una capa geológica propia (GeoPackage, Shapefile…) para los tipos "plano" y "3d", en lugar del plano del SGN."""
     P = progreso or (lambda f, t="": None)
     os.makedirs(carpeta, exist_ok=True); c = dict(CREDITOS_BASE); c.update(creditos or {})
     kw = lambda t: dict(elaboracion=c["elaboracion"], inspirado=c["inspirado"], limites=c["limites"], render=c["render"], personalizado=c["personalizado"],
                         datos=c["datos_plano" if t == "plano" else "datos_3d"], nota=c["nota_plano" if t == "plano" else "nota_3d"])
+    if capa and tipo in ("plano", "3d"):                                 # con capa propia, el pie dice de dónde salen los datos (si no editaste esos campos)
+        _kw, _base = kw, os.path.basename(capa)
+        def kw(t):
+            d = _kw(t)
+            if t == "plano" and c["datos_plano"] == CREDITOS_BASE["datos_plano"]: d["datos"] = f"capa geológica propia ({_base})"
+            if t == "3d" and c["datos_3d"] == CREDITOS_BASE["datos_3d"]: d["datos"] = f"capa geológica propia ({_base}) y SRTM / Terrarium"
+            return d
+    suf = "_capa" if capa else ""
     if tipo == "capacidad":
         P(0.1, "Leyendo la capa de capacidad productiva" + (" y los edificios…" if huella else "…"))
         sal = os.path.join(carpeta, f"mapa_{_slug(provincia)}_capacidad_productiva.png")
@@ -64,10 +73,10 @@ def generar_una(provincia, tipo, calidad, creditos, titulo=None, subtitulo=None,
                                relieve=relieve, transparencia=transparencia, exageracion=exageracion, gpu=gpu, grafico=huella, tam_rotulos=tam_rotulos)
         P(1.0, "Listo"); return [sal, sal.replace(".png", ".gpkg"), sal.replace(".png", "_huella_por_clase.csv" if huella else "_clases.csv")]
     if tipo == "plano":
-        P(0.1, "Leyendo el plano del SGN y dibujando…")
-        sal = os.path.join(carpeta, f"mapa_{_slug(provincia)}_geologia.png")
+        P(0.1, ("Leyendo tu capa geológica" if capa else "Leyendo el plano del SGN") + " y dibujando…")
+        sal = os.path.join(carpeta, f"mapa_{_slug(provincia)}_geologia{suf}.png")
         generar_plano(provincia, salida=sal, carpeta_datos=carpeta_datos, dpi=CALIDAD_PLANO[calidad], autor=c["elaboracion"], pie=armar_creditos("plano", **kw("plano")),
-                      titulo=titulo or None, subtitulo=subtitulo, subtitulo2=subtitulo2, pueblos=pueblos, picos=picos, montanas=montanas, rios=rios, construida=construida, tam_rotulos=tam_rotulos)
+                      titulo=titulo or None, subtitulo=subtitulo, subtitulo2=subtitulo2, pueblos=pueblos, picos=picos, montanas=montanas, rios=rios, construida=construida, tam_rotulos=tam_rotulos, capa=capa)
         P(1.0, "Listo"); return [sal, sal.replace(".png", ".gpkg")]
     ancho, muestras = CALIDAD_3D[calidad]
     if tipo == "capacidad3d":
@@ -78,8 +87,8 @@ def generar_una(provincia, tipo, calidad, creditos, titulo=None, subtitulo=None,
                                   pueblos=pueblos, picos=picos, montanas=montanas, rios=rios, carpeta_datos=carpeta_datos, tam_rotulos=tam_rotulos,
                                   pie=armar_creditos("3d", **k3), titulo=titulo or None, subtitulo=subtitulo, subtitulo2=subtitulo2, progreso=progreso, fondo=fondo)
         return [sal]
-    sal = os.path.join(carpeta, f"mapa_{_slug(provincia)}_geologia_blender.jpg")
-    generar_geologia(provincia, salida=sal, carpeta_datos=carpeta_datos, autor=c["elaboracion"], ancho=ancho, muestras=muestras, gpu=gpu, blender=blender,
+    sal = os.path.join(carpeta, f"mapa_{_slug(provincia)}_geologia{suf}_blender.jpg")
+    generar_geologia(provincia, salida=sal, capa=capa, carpeta_datos=carpeta_datos, autor=c["elaboracion"], ancho=ancho, muestras=muestras, gpu=gpu, blender=blender,
                      pueblos=pueblos, picos=picos, montanas=montanas, rios=rios, tam_rotulos=tam_rotulos, trabajo="trabajo", pie=armar_creditos("3d", **kw("3d")), titulo=titulo or None, subtitulo=subtitulo, subtitulo2=subtitulo2, progreso=progreso, fondo=fondo)
     return [sal]
 
@@ -155,6 +164,52 @@ def mostrar(carpeta="salidas_geologia"):
         if cb_relieve.value and sl_transp.value == 0: sl_transp.value = 40            # con relieve, la capa necesita algo de transparencia para que se vea
         sl_exag.layout.display = "" if cb_relieve.value else "none"
     cb_relieve.observe(_relieve_cambia, names="value"); _relieve_cambia(None)
+    # ---- fuente de la geología: planos del SGN (descarga automática) o una capa propia (GeoPackage, Shapefile en .zip, GeoJSON) ----
+    tb_fuente = W.ToggleButtons(options=[("Planos del SGN (automático)", "sgn"), ("Mi capa geológica", "propia")], description="Geología",
+                                style={"description_width": "110px", "button_width": "230px"})
+    t_capa = W.Text(value="", description="Ruta de la capa", placeholder="p. ej. /content/drive/MyDrive/geologia.gpkg · vacío = la que subas o geologia.gpkg en tu Drive",
+                    layout=W.Layout(width="620px"), style={"description_width": "110px"})
+    up_capa = W.FileUpload(accept=".gpkg,.geojson,.json,.zip", multiple=False, description="Subir capa")
+    html_capa = W.HTML()
+    caja_capa = W.VBox([W.HTML("<span style='font:12px sans-serif;color:#555'>Usa tu capa desde Drive (corre antes la celda «Montar Google Drive») o súbela aquí. "
+                               "Formatos: GeoPackage, GeoJSON o Shapefile en .zip. La simbología sale del campo de código (SIGLAS) y la leyenda de la descripción (DLO).</span>"),
+                        t_capa, up_capa, html_capa])
+
+    def ruta_capa():
+        """Ruta de la capa propia: la escrita, la subida o geologia.gpkg en Drive (y si es .zip, lo descomprime)."""
+        import glob, zipfile
+        r = t_capa.value.strip() or estado.get("capa_subida")
+        if not r:
+            for pat in ("/content/drive/MyDrive/geologia.gpkg", "/content/drive/MyDrive/*/geologia.gpkg", "/content/drive/MyDrive/*/*/geologia.gpkg"):
+                hall = sorted(glob.glob(pat))
+                if hall: r = hall[0]; break
+        if r and r.lower().endswith(".zip") and os.path.exists(r):
+            dest = os.path.splitext(r)[0] + "_zip"; zipfile.ZipFile(r).extractall(dest)
+            hall = sorted(glob.glob(os.path.join(dest, "**", "*.gpkg"), recursive=True) + glob.glob(os.path.join(dest, "**", "*.shp"), recursive=True))
+            r = hall[0] if hall else None
+        return r
+
+    def info_capa(_=None):
+        r = ruta_capa()
+        if not r: html_capa.value = "<span style='font:12px sans-serif;color:#a60'>Aún no hay capa: escribe la ruta, súbela o monta Drive con geologia.gpkg.</span>"; return
+        if not os.path.exists(r): html_capa.value = f"<span style='font:12px sans-serif;color:#b00'>No encuentro «{r}».</span>"; return
+        try:
+            import pyogrio, capa_propia as cp_
+            lay = (cp_.capas(r) or [None])[0]; i = pyogrio.read_info(r, layer=lay); campos = list(i["fields"])
+            fc, fd = cp_._campo(campos, cp_.CAMPOS_CODIGO), cp_._campo(campos, cp_.CAMPOS_DESC)
+            html_capa.value = (f"<span style='font:12px sans-serif;color:#2a7'>Capa lista: <b>{os.path.basename(r)}</b> [{lay}] · {i['features']} polígonos · {i['crs']} · "
+                               f"código: <b>{fc or '—'}</b> · descripción: <b>{fd or '—'}</b></span>")
+        except Exception as e: html_capa.value = f"<span style='font:12px sans-serif;color:#b00'>No pude leer la capa: {repr(e)[:160]}</span>"
+
+    def subir_capa(_):
+        v = up_capa.value
+        archivos = list(v.values()) if isinstance(v, dict) else list(v)               # ipywidgets 7 (dict) u 8 (tupla)
+        if not archivos: return
+        a = archivos[-1]; nombre = a.get("name") or (list(v.keys())[-1] if isinstance(v, dict) else "capa.gpkg")
+        os.makedirs("capas_propias", exist_ok=True); dest = os.path.join("capas_propias", os.path.basename(nombre))
+        open(dest, "wb").write(bytes(a["content"])); estado["capa_subida"] = os.path.abspath(dest); t_capa.value = ""; info_capa()
+    up_capa.observe(subir_capa, names="value"); t_capa.observe(info_capa, names="value")
+
     dd_fondo = W.Dropdown(options=list(FONDOS), value="blanco", description="Fondo (solo 3D)", layout=W.Layout(width="420px"), style={"description_width": "110px"})
     b_gen = W.Button(description="Generar mapa", button_style="primary", icon="map", layout=W.Layout(width="200px"))
     barra = W.FloatProgress(value=0, min=0, max=1, description="Progreso", bar_style="info", layout=W.Layout(width="520px"), style={"description_width": "110px"})
@@ -172,10 +227,17 @@ def mostrar(carpeta="salidas_geologia"):
         cb_construida.layout.display = "" if es_plano else "none"                     # la huella de edificios solo existe en los mapas planos
         dd_fondo.layout.display = "none" if es_plano else ""
         relieve_caja.layout.display = "" if tb_tipo.value == "capacidad" else "none"
+        es_geo = tb_tipo.value in ("plano", "3d")                                      # la capa propia solo sirve para los mapas geológicos
+        tb_fuente.layout.display = "" if es_geo else "none"
+        caja_capa.layout.display = "" if es_geo and tb_fuente.value == "propia" else "none"
         t_sub.value = {"plano": "Mapa geológico", "capacidad": "Capacidad productiva de los suelos", "3d": "Mapa geológico", "capacidad3d": "Capacidad productiva de los suelos"}[tb_tipo.value]
         capas_lbl.value = ("<span style='font:12px sans-serif;color:#555'>Capas opcionales (se activan y desactivan; GeoNames / OpenStreetMap / Overture Maps)"
                            + (" · «Huella construida» dibuja los edificios sobre el mapa (es independiente del gráfico de huella por clase):" if tb_tipo.value == "capacidad" else (" · en el 3D se dibujan sobre el relieve:" if not es_plano else ":")) + "</span>")
-    tb_tipo.observe(cambia_tipo, names="value"); cambia_tipo(None)
+    tb_tipo.observe(cambia_tipo, names="value")
+    def cambia_fuente(_):
+        cambia_tipo(None)
+        if tb_fuente.value == "propia": info_capa()
+    tb_fuente.observe(cambia_fuente, names="value"); cambia_tipo(None)
 
     def descargar(arch):
         try:
@@ -196,10 +258,15 @@ def mostrar(carpeta="salidas_geologia"):
                 actualiza_gpu(redetectar=True)                                  # vuelve a mirar la GPU por si cambió la sesión
                 if tipo in ("3d", "capacidad3d") and estado["blender"] is None:
                     print("Instalando Blender (una sola vez por sesión, ≈1 min)…"); estado["blender"] = instalar_blender()
+                capa = None
+                if tipo in ("plano", "3d") and tb_fuente.value == "propia":
+                    capa = ruta_capa()
+                    if not capa or not os.path.exists(capa): raise SystemExit("Elegiste «Mi capa geológica» pero no encuentro la capa: escribe su ruta, súbela o monta Drive.")
+                    print("Capa geológica propia:", capa)
                 nom_tipo = dict(plano="plano", capacidad="capacidad productiva", capacidad3d="capacidad productiva 3D").get(tipo, "3D"); print(f"Generando {prov} ({nom_tipo}, {cal})…")
                 arch = generar_una(prov, tipo, cal, valores(), progreso=prog, titulo=t_tit.value.strip() or None, subtitulo=t_sub.value, subtitulo2=("" if cb_sub2.value else (t_sub2.value or None)), blender=estado["blender"], gpu=bool(cb_gpu.value and estado["gpu"]), carpeta=carpeta,
                                     pueblos=(6 if cb_pueblos.value else 0), picos=(4 if cb_picos.value else 0), montanas=(3 if cb_montanas.value else 0), rios=cb_rios.value, construida=cb_construida.value, fondo=dd_fondo.value,
-                                    relieve=cb_relieve.value, transparencia=sl_transp.value, exageracion=sl_exag.value, huella=cb_huella.value,
+                                    relieve=cb_relieve.value, transparencia=sl_transp.value, exageracion=sl_exag.value, huella=cb_huella.value, capa=capa,
                                     tam_rotulos=dict(pueblos=sl_tp.value / 100, picos=sl_tk.value / 100, montanas=sl_tm.value / 100))
                 from PIL import Image
                 im = Image.open(arch[0]); im.thumbnail((1200, 1500)); vp = os.path.join(carpeta, "_vista.jpg"); im.convert("RGB").save(vp, quality=90); display(IPImage(vp))
@@ -220,7 +287,7 @@ def mostrar(carpeta="salidas_geologia"):
                 descargar(arch)
     b_redesc.on_click(redescargar); refrescar_hist()
     panel_gen = W.VBox([W.HTML("<h3>Generar un mapa</h3><div style='font:12px sans-serif;color:#555'>Elige provincia, tipo y calidad y pulsa <b>Generar mapa</b>. Puedes cambiar de provincia y repetir tantas veces como quieras.</div>"),
-                        dd_prov, tb_tipo, dd_cal, t_tit, t_sub, W.HBox([t_sub2, cb_sub2]), W.HBox([cb_gpu, cb_desc]), html_gpu,
+                        dd_prov, tb_tipo, tb_fuente, caja_capa, dd_cal, t_tit, t_sub, W.HBox([t_sub2, cb_sub2]), W.HBox([cb_gpu, cb_desc]), html_gpu,
                         capas_lbl, capas_fila, tam_lbl, tam_fila, relieve_caja, dd_fondo,
                         b_gen, barra, etq, out, W.HBox([hist, b_redesc])])
     tabs = W.Tab(children=[panel_gen, panel_cred]); tabs.set_title(0, "Generar"); tabs.set_title(1, "Créditos")

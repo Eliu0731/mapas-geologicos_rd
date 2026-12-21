@@ -4,6 +4,7 @@ Una provincia, en plano (rápido, solo CPU):   python mapa_geologia.py "La Vega"
 Una provincia, en 3D con Blender:             python mapa_geologia.py "La Vega" --3d
 Todas:                                        python mapa_geologia.py --todas        (añade --3d para el estilo Blender)
 En Python:   from mapa_geologia import generar_plano, generar_geologia, generar_todas, provincias
+Con tu propia capa geológica (en vez del plano del SGN):   generar_plano("La Vega", capa="/content/drive/MyDrive/geologia.gpkg")   ·   --capa ruta.gpkg
 
 El plano PDF de cada provincia se descarga solo desde sgn.gob.do (queda en la carpeta `datos_sgn/`). Los límites provinciales son los del IGN.
 """
@@ -64,9 +65,14 @@ def _geom_provincia(provincia):
     return g.geometry.union_all()
 
 
-def leer_geologia(provincia, carpeta_datos="datos_sgn", verbose=True):
-    """Descarga el plano del SGN y devuelve (plano, geometría de la provincia en EPSG:32619)."""
+def leer_geologia(provincia, carpeta_datos="datos_sgn", verbose=True, capa=None):
+    """Descarga el plano del SGN y devuelve (plano, geometría de la provincia en EPSG:32619).
+    capa = ruta de una capa geológica propia (GeoPackage, Shapefile…): se usa en lugar del plano del SGN (ver capa_propia.py)."""
     geom = _geom_provincia(provincia)
+    if capa:
+        import capa_propia
+        if verbose: print(f"{provincia}:")
+        return capa_propia.leer_capa(capa, geom, verbose=verbose), geom
     pdf = sg.descargar_plano(provincia, carpeta_datos)
     if verbose: print(f"{provincia}:")
     return sg.leer_plano(pdf, geom, verbose=verbose), geom
@@ -109,7 +115,7 @@ def _nombre_largo(u, ancho=62):
 
 
 def generar_plano(provincia, salida=None, carpeta_datos="datos_sgn", dpi=200, gpkg=True, autor="@elisaurysuárez", plano_geom=None, fondo="#ffffff", pie=None, titulo=None, subtitulo=None, subtitulo2=None,
-                  pueblos=0, picos=0, montanas=0, rios=False, construida=False, tam_rotulos=None):
+                  pueblos=0, picos=0, montanas=0, rios=False, construida=False, tam_rotulos=None, capa=None):
     """Mapa geológico plano de la provincia (PNG), con leyenda del propio plano del SGN y % de área por unidad. Devuelve la ruta.
     Capas opcionales (apagadas por defecto, para no cambiar el aspecto de siempre): pueblos=n (poblados con más nombre, GeoNames),
     picos=n (cimas con su altitud si GeoNames la trae), montanas=n (cordilleras/sierras con nombre), rios=True (OpenStreetMap),
@@ -120,7 +126,7 @@ def generar_plano(provincia, salida=None, carpeta_datos="datos_sgn", dpi=200, gp
     from matplotlib.patches import Polygon as MPoly, Rectangle, PathPatch
     from matplotlib.path import Path
     fam = _fuentes(); plt.rcParams["font.family"] = fam
-    plano, geom = plano_geom or leer_geologia(provincia, carpeta_datos)
+    plano, geom = plano_geom or leer_geologia(provincia, carpeta_datos, capa=capa)
     nombre = _bonito(provincia); salida = salida or f"mapa_{_slug(provincia)}_geologia.png"
     uni = plano["unidades"]; pct = _pct(plano, geom)
     x0, y0, x1, y1 = geom.bounds; w, h0 = x1 - x0, y1 - y0; h = h0 * 1.10; y0 -= 0.10 * h0; asp = w / h   # 10 % extra abajo para la barra de escala
@@ -165,12 +171,12 @@ def generar_plano(provincia, salida=None, carpeta_datos="datos_sgn", dpi=200, gp
     _r = fig.canvas.get_renderer()
     while _t.get_fontsize() > 14 and _t.get_window_extent(_r).width > 0.92 * fig.bbox.width: _t.set_fontsize(_t.get_fontsize() - 1)   # título que cabe en el ancho
     fig.text(0.5, 1 - 1.15 / FH, (subtitulo if subtitulo is not None else "Mapa geológico"), ha="center", va="center", fontsize=15, color="#222")
-    fig.text(0.5, 1 - 1.55 / FH, (subtitulo2 if subtitulo2 is not None else f"escala de origen 1:250 000 · plano provincial SGN 1:100 000" + (" (DN: 1:50 000)" if plano["escala"] < 60000 else "")), ha="center", va="center", fontsize=11.5, color="#333")
+    fig.text(0.5, 1 - 1.55 / FH, (subtitulo2 if subtitulo2 is not None else (plano["sub2"] if plano.get("sub2") else f"escala de origen 1:250 000 · plano provincial SGN 1:100 000" + (" (DN: 1:50 000)" if plano["escala"] < 60000 else ""))), ha="center", va="center", fontsize=11.5, color="#333")
     # leyenda
     L_ax = fig.add_axes([legx, 0.0, legw, 1.0], facecolor="none"); L_ax.axis("off"); L_ax.set_xlim(0, legw * FW); L_ax.set_ylim(0, FH)
     y = legy0 * FH if not leg_en_pie else (legy0 * FH)
     ncol = 2 if leg_en_pie else 1; colw = legw * FW / ncol
-    L_ax.text(0, y + 0.35, "Leyenda (unidades del plano del SGN)", fontsize=14, fontweight="bold", color="#111", va="bottom")
+    L_ax.text(0, y + 0.35, plano.get("titulo_leyenda", "Leyenda (unidades del plano del SGN)"), fontsize=14, fontweight="bold", color="#111", va="bottom")
     L_ax.text(legw * FW, y + 0.35, "% del área", fontsize=10.5, color="#333", va="bottom", ha="right") if not leg_en_pie else None
     if leg_en_pie:                                    # dos columnas, mismo reparto de alturas
         mitad = sum(alto) / 2; acum, corte = 0, len(uni)
@@ -187,7 +193,7 @@ def generar_plano(provincia, salida=None, carpeta_datos="datos_sgn", dpi=200, gp
             L_ax.text(xo + 0.62, yy - 0.06, _nombre_largo(u, 46), fontsize=10.2, va="top", color="#111", linespacing=1.18)
             L_ax.text(xo + colw - 0.15, yy - 0.06, f"{pct[i]:.1f} %".replace(".", ","), fontsize=10.2, fontweight="bold", va="top", ha="right", color="#222")
             yy -= alto[i] + sep
-    pie_txt = pie if pie is not None else f"{autor} | Datos: {FUENTE}; límites provinciales del IGN. Los límites internos pueden ser aproximados (escala del mapa original)."
+    pie_txt = pie if pie is not None else f"{autor} | Datos: {plano.get('fuente', FUENTE)}; límites provinciales del IGN. Los límites internos pueden ser aproximados (escala del mapa original)."
     extra_f = [s for cond, s in ((pueblos or picos or montanas, "poblados/cimas: GeoNames"), (rios, "ríos: OpenStreetMap"), (construida, "edificios: Overture Maps/OSM")) if cond]
     if extra_f: pie_txt += " Además: " + ", ".join(extra_f) + "."
     pie_lin = textwrap.wrap(pie_txt, 140) or [""]                                    # varias líneas si es largo
@@ -206,15 +212,15 @@ def instalar_blender(destino="blender_portable"):
 
 def generar_geologia(provincia, salida=None, trabajo="trabajo_geologia", carpeta_datos="datos_sgn", autor="@elisaurysuárez", ancho=3000, muestras=32,
                      gpu=False, blender=None, bandera=False, pastel=True, mostrar=False, subtitulo=None, subtitulo2=None, plano_geom=None, pie=None, titulo=None, progreso=None,
-                     pueblos=0, picos=0, montanas=0, rios=False, tam_rotulos=None, **kw):
+                     pueblos=0, picos=0, montanas=0, rios=False, tam_rotulos=None, capa=None, **kw):
     """Mapa 3D (relieve SRTM / Terrarium + Blender/Cycles) coloreado con las unidades del plano geológico del SGN.
     ancho: px del render (3000 = alta calidad; 1200 = borrador). muestras: calidad de Cycles (32 = buena; 8-16 = rápida).
     pueblos/picos/montanas = n.º de rótulos (GeoNames) y rios=True (OpenStreetMap): capas opcionales sobre el 3D, igual que en el mapa plano."""
     import mapa_cobertura as mc, mapa_blender as mb
-    plano, geom = plano_geom or leer_geologia(provincia, carpeta_datos)
+    plano, geom = plano_geom or leer_geologia(provincia, carpeta_datos, capa=capa)
     capa = sg.capa_de_plano(plano, geom, nombre_max=80)       # la leyenda 3D parte los nombres largos en hasta 3 líneas (ya no hace falta acortarlos tanto)
-    capa["textos"] = dict(sub1=(subtitulo if subtitulo is not None else "Mapa geológico"), sub2=(subtitulo2 if subtitulo2 is not None else "Unidades del plano del SGN"), pastel="% del área", clases="Unidad (código · descripción)",
-                          pie=pie if pie is not None else f"{autor} | Datos: SGN (mapa geológico 1:250 000) y SRTM / Terrarium | Límites: IGN | Render: Blender (Cycles)")
+    capa["textos"] = dict(sub1=(subtitulo if subtitulo is not None else "Mapa geológico"), sub2=(subtitulo2 if subtitulo2 is not None else ("Unidades de la capa geológica propia" if plano.get("metodo") == "capa propia" else "Unidades del plano del SGN")), pastel="% del área", clases="Unidad (código · descripción)",
+                          pie=pie if pie is not None else f"{autor} | Datos: {plano.get('fuente', 'SGN (mapa geológico 1:250 000)')} y SRTM / Terrarium | Límites: IGN | Render: Blender (Cycles)")
     return mb.generar_blender(provincia, salida or f"mapa_{_slug(provincia)}_geologia_blender.jpg", trabajo=trabajo, capa=capa,
                               limites=dict(archivo=ARCHIVO_LIMITES, campo="TOPONIMIA"), bandera=bandera, pastel=pastel, autor=autor, ancho=ancho,
                               muestras=muestras, gpu=gpu, blender=blender, mostrar=mostrar, titulo=titulo or _bonito(provincia), progreso=progreso,
@@ -247,13 +253,14 @@ if __name__ == "__main__":
     ap.add_argument("--pueblos", type=int, default=0); ap.add_argument("--picos", type=int, default=0); ap.add_argument("--montanas", type=int, default=0)
     ap.add_argument("--rios", action="store_true"); ap.add_argument("--construida", action="store_true")
     for _k in ("pueblos", "picos", "montanas"): ap.add_argument(f"--tam-{_k}", type=int, default=100, help=f"tamaño de los rótulos de {_k} en %% (100 = estándar)")
+    ap.add_argument("--capa", help="capa geológica propia (GeoPackage/Shapefile) en lugar de los planos del SGN")
     ap.add_argument("--fondo", default="blanco", help="mapa 3D: blanco/crema/gris claro/azul grisáceo/pizarra/negro, o 'r,g,b'")
     a = ap.parse_args()
     tam = dict(pueblos=a.tam_pueblos / 100, picos=a.tam_picos / 100, montanas=a.tam_montanas / 100)
     capas_kw = dict(pueblos=a.pueblos, picos=a.picos, montanas=a.montanas, rios=a.rios, construida=a.construida, tam_rotulos=tam)
     fondo = tuple(int(v) for v in a.fondo.split(",")) if "," in a.fondo else a.fondo
-    if a.tres_d: kw = dict(ancho=a.ancho, muestras=a.muestras, gpu=a.gpu, blender=a.blender, autor=a.autor, fondo=fondo, pueblos=a.pueblos, picos=a.picos, montanas=a.montanas, rios=a.rios, tam_rotulos=tam)
-    else: kw = dict(dpi=a.dpi, autor=a.autor, **capas_kw)
+    if a.tres_d: kw = dict(ancho=a.ancho, muestras=a.muestras, gpu=a.gpu, blender=a.blender, autor=a.autor, fondo=fondo, pueblos=a.pueblos, picos=a.picos, montanas=a.montanas, rios=a.rios, tam_rotulos=tam, capa=a.capa)
+    else: kw = dict(dpi=a.dpi, autor=a.autor, capa=a.capa, **capas_kw)
     if a.todas: generar_todas(estilo="3d" if a.tres_d else "plano", **kw)
     elif a.provincia: (generar_geologia if a.tres_d else generar_plano)(a.provincia, salida=a.salida, **kw)
     else: ap.error("indica una provincia o usa --todas")
