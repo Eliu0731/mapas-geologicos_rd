@@ -142,7 +142,7 @@ def exportar(clases, huella, salida):
 
 def generar_capacidad(provincia, salida=None, carpeta_datos="datos_sgn", dpi=200, autor="@elisaurysuárez", fondo="#ffffff", pie=None, titulo=None, subtitulo=None, subtitulo2=None,
                       pueblos=0, picos=0, montanas=0, rios=False, construida=False, grafico=False, exportar_datos=True, ruta_capacidad=None,
-                      relieve=False, transparencia=None, exageracion=2.0, dem=None, gpu=False, tam_rotulos=None):
+                      relieve=False, transparencia=None, exageracion=2.0, dem=None, gpu=False, tam_rotulos=None, municipios=False):
     """Mapa de capacidad productiva de la provincia (PNG) con leyenda por clase. Con grafico=True (apagado por defecto) añade el gráfico «Huella edificada sobre cada clase de suelo»
     (descarga los edificios de la provincia, así que tarda más).
     Capas opcionales como en generar_plano: pueblos=n, picos=n, montanas=n, rios=True, construida=True (mancha de edificios sobre el mapa).
@@ -194,6 +194,7 @@ def generar_capacidad(provincia, salida=None, carpeta_datos="datos_sgn", dpi=200
     alfa = 1.0 - min(max(float(transparencia if transparencia is not None else (40 if relieve else 0)), 0.0), 95.0) / 100.0
     for c in clases: parches(c["geom"], facecolor=c["color"], edgecolor=(1, 1, 1, 0.35 * alfa), lw=0.25, zorder=2, alpha=alfa)
     cg.dibujar_base(a, geom, carpeta_datos, slug, construida_on=construida, rios_on=rios)
+    if municipios: cg.dibujar_municipios(a, geom, tam=tam_rotulos)
     parches(geom.buffer(0), facecolor="none", edgecolor="#222", lw=1.0, zorder=5)
     cg.dibujar_rotulos(a, geom, carpeta_datos, w, pueblos, picos, montanas, tam=tam_rotulos)
     for L in (5, 10, 20, 25, 50, 100):                                         # barra de escala y norte
@@ -222,7 +223,7 @@ def generar_capacidad(provincia, salida=None, carpeta_datos="datos_sgn", dpi=200
         yy += ah + sep
     if grafico and gr: _grafico(fig, gr, clases, huella, km2_prov, f"Edificios: {huella['fuente']}; cada edificio se asigna por su centroide." if huella else "")
     pie_txt = pie if pie is not None else f"{autor} | Datos: {FUENTE_CAP}" + ("; edificios: Overture Maps/OpenStreetMap" if (grafico or construida) else "") + "; límites provinciales del IGN."
-    extra_f = [s_ for cond, s_ in ((pueblos or picos or montanas, "poblados/cimas: GeoNames"), (rios, "ríos: OpenStreetMap"), (relieve, "relieve: " + ("DEM propio" if dem else "SRTM / Terrarium"))) if cond]
+    extra_f = [s_ for cond, s_ in ((pueblos or picos or montanas, "poblados/cimas: GeoNames"), (rios, "ríos: OpenStreetMap"), (relieve, "relieve: " + ("DEM propio" if dem else "SRTM / Terrarium")), (municipios, "municipios: IGN")) if cond]
     if extra_f: pie_txt = pie_txt.rstrip() + ("" if pie_txt.rstrip()[-1:] in ".!" else ".") + " Además: " + ", ".join(extra_f) + "."
     pie_lin = textwrap.wrap(pie_txt, 140) or [""]
     for k_, l_ in enumerate(pie_lin[:3]):
@@ -254,7 +255,7 @@ def capa_3d(clases, geom, km2_prov, nombre_max=44):
 
 def generar_capacidad_3d(provincia, salida=None, trabajo="trabajo_capacidad", autor="@elisaurysuárez", ancho=3000, muestras=32, gpu=False, blender=None,
                          bandera=False, pastel=True, mostrar=False, subtitulo=None, subtitulo2=None, pie=None, titulo=None, progreso=None, ruta_capacidad=None,
-                         pueblos=0, picos=0, montanas=0, rios=False, carpeta_datos="datos_sgn", tam_rotulos=None, **kw):
+                         pueblos=0, picos=0, montanas=0, rios=False, carpeta_datos="datos_sgn", tam_rotulos=None, municipios=False, **kw):
     """Mapa 3D de capacidad productiva (relieve SRTM / Terrarium + Blender/Cycles) coloreado con las clases I–VIII y lagos, con leyenda y gráfico de pastel (% del área).
     Mismo flujo y mismos parámetros que mapa_geologia.generar_geologia. ancho: px del render (3000 = alta calidad; 1200 = borrador). muestras: calidad de Cycles (32 = buena; 8-16 = rápida).
     **kw: exageracion, azimut, elevacion, fondo, dem... (ver mapa_blender.generar_blender). pueblos/picos/montanas = n.º de rótulos (GeoNames) y rios=True (OpenStreetMap): capas opcionales sobre el 3D, igual que en el mapa plano."""
@@ -267,7 +268,7 @@ def generar_capacidad_3d(provincia, salida=None, trabajo="trabajo_capacidad", au
     return mb.generar_blender(provincia, salida or f"mapa_{mg._slug(provincia)}_capacidad_productiva_blender.jpg", trabajo=trabajo, capa=capa,
                               limites=dict(archivo=mg.ARCHIVO_LIMITES, campo="TOPONIMIA"), bandera=bandera, pastel=pastel, autor=autor, ancho=ancho,
                               muestras=muestras, gpu=gpu, blender=blender, mostrar=mostrar, titulo=titulo or mg._bonito(provincia), progreso=progreso,
-                              capas=dict(pueblos=pueblos, picos=picos, montanas=montanas, rios=rios, carpeta_datos=carpeta_datos, tam_rotulos=tam_rotulos), **kw)
+                              capas=dict(pueblos=pueblos, picos=picos, montanas=montanas, rios=rios, municipios=municipios, carpeta_datos=carpeta_datos, tam_rotulos=tam_rotulos), **kw)
 
 
 if __name__ == "__main__":

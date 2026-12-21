@@ -112,3 +112,8 @@ Programáticamente: `generar_geologia(provincia, fondo="pizarra")` (o una tupla 
 ## Santo Domingo incluye el Distrito Nacional (21-dic-2026)
 - Al generar **Santo Domingo**, el mapa incluye también el **Distrito Nacional** (ya no queda el hueco en medio), en todos los tipos: geología plano y 3D, capacidad productiva plano y 3D, con los planos del SGN o con tu capa propia. El título y el nombre del archivo siguen siendo «Santo Domingo».
 - Con los planos del SGN se lee además el plano del DN (1:50 000) y sus unidades se ponen dentro del DN; las que comparten código con Santo Domingo se juntan en la misma unidad de la leyenda. Se configura en `UNIR_SIEMPRE` (mapa_geologia.py y mapa_cobertura.py).
+
+## Municipios (21-dic-2026)
+- Nueva casilla **Municipios** en las capas opcionales del panel: dibuja los límites municipales (línea discontinua) y el nombre de cada municipio, en todos los tipos de mapa (geología y capacidad productiva, plano y 3D). Su tamaño se ajusta con «Municipios (%)».
+- Datos: `municipios.gpkg` (límites oficiales del IGN, 158 municipios). Entra un municipio si al menos la mitad de su área queda en la provincia; con Santo Domingo sale también el Distrito Nacional. El pie añade «municipios: IGN».
+- Por código: `municipios=True` en `generar_plano`, `generar_capacidad`, `generar_geologia` y `generar_capacidad_3d`.

@@ -128,7 +128,7 @@ def generar_blender(provincia, salida=None, trabajo="trabajo_blender", anio=2024
                exageracion=ex, sol=sol, ambiente=ambiente, gpu=gpu, zmin=zmin, marco=marco)
     json.dump(par, open(f"{carp}/params.json", "w"))
     rotulos = []
-    if capas and (capas.get("pueblos") or capas.get("picos") or capas.get("montanas") or capas.get("rios")):
+    if capas and (capas.get("pueblos") or capas.get("picos") or capas.get("montanas") or capas.get("rios") or capas.get("municipios")):
         try: rotulos = _rotulos_3d(capas, D, slug, w2, h2, cs, paso, marco)
         except Exception as ex: print("  (pueblos/picos/montañas/ríos: no se pudieron colocar:", repr(ex)[:120], ")")
     if render_existente: out_png = render_existente
@@ -213,13 +213,17 @@ def _rotulos_3d(capas, D, slug, w2, h2, cs, paso, marco):
     if capas.get("rios"):
         for ln in cg.rios(geom, carp, slug):
             sal.append(dict(tipo="rio", pts=[frac(x, y) for x, y in ln[::max(1, len(ln) // 400)]]))
+    if capas.get("municipios"):                                             # límites (línea) y nombre de cada municipio del IGN
+        munis = cg.municipios(geom)
+        for ln in cg.lineas_municipios(geom, munis): sal.append(dict(tipo="municipio_lim", pts=[frac(x, y) for x, y in ln[::max(1, len(ln) // 400)]]))
+        for nom, g in munis: p = cg._punto_rotulo(g); sal.append(dict(tipo="municipio", texto=nom.upper(), xy=frac(p.x, p.y)))
     if capas.get("montanas"):
         for nom, x, y in cg.montanas(geom, carp, int(capas["montanas"])): sal.append(dict(tipo="montana", texto=nom, xy=frac(x, y)))
     if capas.get("pueblos"):
         for nom, pob, x, y in cg.pueblos(geom, carp, int(capas["pueblos"])): sal.append(dict(tipo="pueblo", texto=nom.upper(), xy=frac(x, y)))
     if capas.get("picos"):
         for nom, alt, x, y in cg.cimas(geom, carp, int(capas["picos"])): sal.append(dict(tipo="pico", texto=(f"{nom}\n{alt} m" if alt else nom), xy=frac(x, y)))
-    print("  capas en el 3D:", {k: sum(1 for r in sal if r["tipo"] == k) for k in ("pueblo", "pico", "montana", "rio")})
+    print("  capas en el 3D:", {k: sum(1 for r in sal if r["tipo"] == k) for k in ("pueblo", "pico", "montana", "rio", "municipio")})
     return sal
 
 
@@ -237,6 +241,17 @@ def _dibujar_rotulos(img, rotulos, RW, RH, sup, S, F, tam=None):
             if len(pts) >= 2: dm.line(pts, fill=255, width=max(2, int(11 * S * SS / 2)), joint="curve")
         m = m.resize((RW, RH), Image.LANCZOS)
         img.paste(Image.new("RGB", (RW, RH), (28, 90, 140)), (0, sup), m); dr = ImageDraw.Draw(img)
+    munl = [r for r in rotulos if r["tipo"] == "municipio_lim"]
+    if munl:                                                                # límites municipales: línea gris oscura con borde blanco, a doble resolución
+        SS = 2; mb_ = Image.new("L", (RW * SS, RH * SS), 0); mn_ = Image.new("L", (RW * SS, RH * SS), 0)
+        db_, dn_ = ImageDraw.Draw(mb_), ImageDraw.Draw(mn_)
+        for r in munl:
+            pts = [(fx * RW * SS, fy * RH * SS) for fx, fy in r["pts"]]
+            if len(pts) >= 2:
+                db_.line(pts, fill=255, width=max(3, int(15 * S * SS / 2)), joint="curve"); dn_.line(pts, fill=255, width=max(2, int(7 * S * SS / 2)), joint="curve")
+        mb_, mn_ = mb_.resize((RW, RH), Image.LANCZOS), mn_.resize((RW, RH), Image.LANCZOS)
+        img.paste(Image.new("RGB", (RW, RH), (255, 255, 255)), (0, sup), mb_.point(lambda v: int(v * 0.7)))
+        img.paste(Image.new("RGB", (RW, RH), (45, 45, 45)), (0, sup), mn_); dr = ImageDraw.Draw(img)
     ocupado = []
     def solape(a, b): return max(0.0, min(a[2], b[2]) - max(a[0], b[0])) * max(0.0, min(a[3], b[3]) - max(a[1], b[1]))
     def colocar(x, y, texto, fo, r_marca, relleno, f=1.0, centrado=False):
@@ -266,6 +281,8 @@ def _dibujar_rotulos(img, rotulos, RW, RH, sup, S, F, tam=None):
         if r["tipo"] == "pico": f = fz("picos"); colocar(*pos(r), r["texto"], F("Regular", 46 * f), 21 * S * f, (17, 17, 17), f)
     for r in rotulos:
         if r["tipo"] == "pueblo": f = fz("pueblos"); colocar(*pos(r), r["texto"], F("Bold", 52 * f), 15 * S * f, (17, 17, 17), f)
+    for r in rotulos:
+        if r["tipo"] == "municipio": f = fz("municipios"); colocar(*pos(r), r["texto"], F("Bold", 44 * f), 0, (45, 45, 45), f, centrado=True)
     for r in rotulos:
         if r["tipo"] == "montana": f = fz("montanas"); colocar(*pos(r), r["texto"], F("Regular", 48 * f), 0, (55, 55, 55), f, centrado=True)
 
@@ -348,7 +365,7 @@ def _componer(src, provincia, anio, autor, pal, pct=None, nombres=None, T=None, 
         dr.rectangle([lx, y, lx + 173 * S, y + 82 * S], fill=pal[c], outline=borde)
         for j, t_ in enumerate(lin_l[k]): dr.text((lx + 235 * S, y - 8 * S + j * tam_l * 1.12 * S), t_, font=f_l, fill=texto)
     pie_base = T.get("pie") or f"{autor} | Datos: Esri Land Cover {anio} (Sentinel-2, 10 m) y SRTM / Terrarium | Render: Blender (Cycles)"
-    extra = [t for cond, t in ((any(r["tipo"] in ("pueblo", "pico", "montana") for r in (rotulos or [])), "poblados/cimas: GeoNames"), (any(r["tipo"] == "rio" for r in (rotulos or [])), "ríos: OpenStreetMap")) if cond]
+    extra = [t for cond, t in ((any(r["tipo"] in ("pueblo", "pico", "montana") for r in (rotulos or [])), "poblados/cimas: GeoNames"), (any(r["tipo"] == "rio" for r in (rotulos or [])), "ríos: OpenStreetMap"), (any(r["tipo"] == "municipio" for r in (rotulos or [])), "municipios: IGN")) if cond]
     if extra: pie_base = pie_base.rstrip(" .") + ". Además: " + ", ".join(extra) + "."
     pie_t, pie_f = _ajustar(dr, pie_base, F, 68, CW - 160 * S, tam_min=0.84)   # un pie largo se encoge un poco para caber…
     if pie_t != pie_base:                                                       # …y si aun así no cabe, pasa a dos líneas (sin recortar nada)

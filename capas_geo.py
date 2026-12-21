@@ -241,8 +241,69 @@ def dibujar_base(a, geom, carpeta_datos, etiqueta, construida_on=False, rios_on=
             print("  (ríos: no se pudieron dibujar:", repr(e)[:90], ")")
 
 
+# ------------------------------------------------------------------ municipios (límites oficiales del IGN, municipios.gpkg)
+ARCHIVO_MUNICIPIOS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "municipios.gpkg")
+_MINUSC = {"de", "del", "la", "las", "los", "el", "y"}
+
+
+def _nombre_mun(n):
+    n = str(n or "").strip()
+    return " ".join(w.lower() if (i and w.lower() in _MINUSC) else (w if w[:1].isupper() else w.capitalize()) for i, w in enumerate(n.split()))
+
+
+def municipios(geom, archivo=None):
+    """Municipios del IGN que caen en `geom` (EPSG:32619): lista de (nombre, geometría recortada a geom). Cuenta un municipio si al menos
+    la mitad de su área queda dentro (así no salen los vecinos que solo tocan el borde)."""
+    import geopandas as gpd
+    archivo = archivo or ARCHIVO_MUNICIPIOS
+    if not os.path.exists(archivo): print("  (municipios: no encuentro", os.path.basename(archivo), ")"); return []
+    m = gpd.read_file(archivo, bbox=tuple(geom.bounds)).to_crs(UTM)
+    campo = "TOPO2" if "TOPO2" in m.columns else ("TOPONIMIA" if "TOPONIMIA" in m.columns else m.columns[0])
+    sal = []
+    for _, r in m.iterrows():
+        g = r.geometry
+        if g is None or g.is_empty: continue
+        g = g.buffer(0); dentro = g.intersection(geom)
+        if dentro.is_empty or dentro.area < 0.5 * g.area: continue
+        sal.append((_nombre_mun(r[campo]), dentro))
+    return sorted(sal, key=lambda t: -t[1].area)
+
+
+def _punto_rotulo(g):
+    """Punto interior cómodo para el nombre (polo de inaccesibilidad: lejos de los bordes)."""
+    try:
+        from shapely.ops import polylabel
+        p = max(getattr(g, "geoms", [g]), key=lambda x: x.area)
+        return polylabel(p, tolerance=max(10.0, (p.area ** 0.5) / 200))
+    except Exception: return g.representative_point()
+
+
+def lineas_municipios(geom, munis):
+    """Límites entre municipios (sin repetir el borde exterior de la provincia): lista de arrays Nx2 en UTM."""
+    from shapely.ops import unary_union
+    borde = geom.boundary.buffer(30)
+    lin = unary_union([g.boundary for _, g in munis]).difference(borde)
+    return [np.asarray(l.coords) for l in getattr(lin, "geoms", [lin]) if l.geom_type == "LineString" and l.length > 0]
+
+
+def dibujar_municipios(a, geom, tam=None, z_lin=4.5, z_txt=6.8):
+    """Límites municipales (línea gris discontinua) y nombre de cada municipio, para los mapas planos."""
+    import matplotlib.patheffects as pe
+    try:
+        munis = municipios(geom)
+        for ln in lineas_municipios(geom, munis):
+            a.plot(ln[:, 0], ln[:, 1], color="#333333", lw=0.8, ls=(0, (4, 2.2)), zorder=z_lin, solid_capstyle="round")
+        f = factor_tam(tam, "municipios"); halo = [pe.withStroke(linewidth=max(1.4, 2.8 * f), foreground="white")]
+        for nom, g in munis:
+            p = _punto_rotulo(g)
+            a.text(p.x, p.y, nom.upper(), fontsize=7.6 * f, fontweight="semibold", color="#333", ha="center", va="center", zorder=z_txt, path_effects=halo, wrap=False)
+        print(f"  municipios: {len(munis)}")
+    except Exception as e:
+        print("  (municipios: no se pudieron dibujar:", repr(e)[:90], ")")
+
+
 def factor_tam(tam, clave):
-    """Escala del rótulo de `clave` ("pueblos", "picos" o "montanas"). `tam`: None (1,0 = tamaño estándar), un número (para todos) o un dict por tipo."""
+    """Escala del rótulo de `clave` ("pueblos", "picos", "montanas" o "municipios"). `tam`: None (1,0 = tamaño estándar), un número (para todos) o un dict por tipo."""
     if tam is None: return 1.0
     if isinstance(tam, (int, float)): return max(0.2, float(tam))
     return max(0.2, float(tam.get(clave, 1.0)))

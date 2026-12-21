@@ -161,7 +161,7 @@ def _nombre_largo(u, ancho=62):
 
 
 def generar_plano(provincia, salida=None, carpeta_datos="datos_sgn", dpi=200, gpkg=True, autor="@elisaurysuárez", plano_geom=None, fondo="#ffffff", pie=None, titulo=None, subtitulo=None, subtitulo2=None,
-                  pueblos=0, picos=0, montanas=0, rios=False, construida=False, tam_rotulos=None, capa=None):
+                  pueblos=0, picos=0, montanas=0, rios=False, construida=False, tam_rotulos=None, capa=None, municipios=False):
     """Mapa geológico plano de la provincia (PNG), con leyenda del propio plano del SGN y % de área por unidad. Devuelve la ruta.
     Capas opcionales (apagadas por defecto, para no cambiar el aspecto de siempre): pueblos=n (poblados con más nombre, GeoNames),
     picos=n (cimas con su altitud si GeoNames la trae), montanas=n (cordilleras/sierras con nombre), rios=True (OpenStreetMap),
@@ -201,6 +201,7 @@ def generar_plano(provincia, salida=None, carpeta_datos="datos_sgn", dpi=200, gp
         g = u["geom"].intersection(geom)
         if not g.is_empty: parches(g, facecolor=u["color"], edgecolor=(1, 1, 1, 0.55), lw=0.35, zorder=2)
     cg.dibujar_base(a, geom, carpeta_datos, _slug(provincia), construida_on=construida, rios_on=rios)   # huella construida y ríos, bajo el límite
+    if municipios: cg.dibujar_municipios(a, geom, tam=tam_rotulos)                                       # límites y nombres de los municipios (IGN)
     parches(geom.buffer(0), facecolor="none", edgecolor="#222", lw=1.0, zorder=5)
     cg.dibujar_rotulos(a, geom, carpeta_datos, w, pueblos, picos, montanas, tam=tam_rotulos)                             # pueblos, montañas y picos, sobre el límite
     # barra de escala y norte
@@ -240,7 +241,7 @@ def generar_plano(provincia, salida=None, carpeta_datos="datos_sgn", dpi=200, gp
             L_ax.text(xo + colw - 0.15, yy - 0.06, f"{pct[i]:.1f} %".replace(".", ","), fontsize=10.2, fontweight="bold", va="top", ha="right", color="#222")
             yy -= alto[i] + sep
     pie_txt = pie if pie is not None else f"{autor} | Datos: {plano.get('fuente', FUENTE)}; límites provinciales del IGN. Los límites internos pueden ser aproximados (escala del mapa original)."
-    extra_f = [s for cond, s in ((pueblos or picos or montanas, "poblados/cimas: GeoNames"), (rios, "ríos: OpenStreetMap"), (construida, "edificios: Overture Maps/OSM")) if cond]
+    extra_f = [s for cond, s in ((pueblos or picos or montanas, "poblados/cimas: GeoNames"), (rios, "ríos: OpenStreetMap"), (construida, "edificios: Overture Maps/OSM"), (municipios, "municipios: IGN")) if cond]
     if extra_f: pie_txt += " Además: " + ", ".join(extra_f) + "."
     pie_lin = textwrap.wrap(pie_txt, 140) or [""]                                    # varias líneas si es largo
     for k_, l_ in enumerate(pie_lin[:3]):
@@ -258,7 +259,7 @@ def instalar_blender(destino="blender_portable"):
 
 def generar_geologia(provincia, salida=None, trabajo="trabajo_geologia", carpeta_datos="datos_sgn", autor="@elisaurysuárez", ancho=3000, muestras=32,
                      gpu=False, blender=None, bandera=False, pastel=True, mostrar=False, subtitulo=None, subtitulo2=None, plano_geom=None, pie=None, titulo=None, progreso=None,
-                     pueblos=0, picos=0, montanas=0, rios=False, tam_rotulos=None, capa=None, **kw):
+                     pueblos=0, picos=0, montanas=0, rios=False, tam_rotulos=None, capa=None, municipios=False, **kw):
     """Mapa 3D (relieve SRTM / Terrarium + Blender/Cycles) coloreado con las unidades del plano geológico del SGN.
     ancho: px del render (3000 = alta calidad; 1200 = borrador). muestras: calidad de Cycles (32 = buena; 8-16 = rápida).
     pueblos/picos/montanas = n.º de rótulos (GeoNames) y rios=True (OpenStreetMap): capas opcionales sobre el 3D, igual que en el mapa plano."""
@@ -270,7 +271,7 @@ def generar_geologia(provincia, salida=None, trabajo="trabajo_geologia", carpeta
     return mb.generar_blender(provincia, salida or f"mapa_{_slug(provincia)}_geologia_blender.jpg", trabajo=trabajo, capa=capa,
                               limites=dict(archivo=ARCHIVO_LIMITES, campo="TOPONIMIA"), bandera=bandera, pastel=pastel, autor=autor, ancho=ancho,
                               muestras=muestras, gpu=gpu, blender=blender, mostrar=mostrar, titulo=titulo or _bonito(provincia), progreso=progreso,
-                              capas=dict(pueblos=pueblos, picos=picos, montanas=montanas, rios=rios, carpeta_datos=carpeta_datos, tam_rotulos=tam_rotulos), **kw)
+                              capas=dict(pueblos=pueblos, picos=picos, montanas=montanas, rios=rios, municipios=municipios, carpeta_datos=carpeta_datos, tam_rotulos=tam_rotulos), **kw)
 
 
 def generar_todas(carpeta="salidas_geologia", lista=None, estilo="plano", saltar_existentes=True, **kw):
