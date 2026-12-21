@@ -9,6 +9,24 @@ from mapa_blender import FONDOS
 import gpu as gpu_mod
 import mapa_capacidad as mcap
 
+AZUL = "#1a73e8"
+
+
+def letrero_azul(html):
+    """Recuadro azul bien visible para avisar de que la GPU está activa (mismo estilo que Mapas Atlas)."""
+    return (f"<div style='font:13px sans-serif;color:#0b57d0;background:#e8f0fe;border-left:4px solid {AZUL};padding:6px 10px;width:500px'>{html}</div>")
+
+
+def aviso_gpu(gpu, usar=True):
+    """HTML del aviso de GPU: recuadro azul si hay GPU y se usará, aviso gris si está desmarcada, aviso naranja si no hay."""
+    if not gpu:
+        return ("<span style='font:12px sans-serif;color:#a60'>Sin GPU en esta sesión (Entorno de ejecución → Cambiar tipo de entorno → GPU T4): "
+                "el 3D y el relieve irán por CPU, más lento.</span>")
+    if usar:
+        return letrero_azul(f"<b>GPU activa:</b> {gpu}. El 3D (Blender) y el relieve del mapa plano se calcularán con la GPU.")
+    return f"<span style='font:12px sans-serif;color:#555'>GPU detectada ({gpu}) pero desmarcada: todo irá por la CPU.</span>"
+
+
 CALIDAD_PLANO = {"borrador (110 dpi)": 110, "buena (200 dpi)": 200, "impresión (300 dpi)": 300}
 CALIDAD_3D = {"borrador (1200 px, 8 muestras)": (1200, 8), "buena (2000 px, 16 muestras)": (2000, 16), "alta (3000 px, 32 muestras)": (3000, 32)}
 CAMPOS = [  # (clave, etiqueta, ayuda)
@@ -106,8 +124,12 @@ def mostrar(carpeta="salidas_geologia"):
     t_sub2 = W.Text(value="", description="Subtítulo 2", placeholder="vacío = el predeterminado (escala / unidades)", layout=W.Layout(width="520px"), style={"description_width": "110px"})
     cb_sub2 = W.Checkbox(value=False, description="Sin subtítulo 2", indent=False)
     cb_gpu = W.Checkbox(value=True, description="Usar GPU si hay (3D y relieve del mapa plano)", indent=False)
-    _g = gpu_mod.nombre_gpu()
-    html_gpu = W.HTML(value=(f"<span style='font:12px sans-serif;color:#2a7'>GPU detectada: {_g}</span>" if _g else "<span style='font:12px sans-serif;color:#a60'>Sin GPU en esta sesión (Entorno de ejecución → Cambiar tipo de entorno → GPU T4): el 3D y el relieve irán por CPU, más lento.</span>"))
+    html_gpu = W.HTML()
+
+    def actualiza_gpu(redetectar=False):
+        if redetectar: estado["gpu"] = gpu_mod.hay_gpu(redetectar=True)
+        html_gpu.value = aviso_gpu(gpu_mod.nombre_gpu() if estado["gpu"] else None, cb_gpu.value)
+    cb_gpu.observe(lambda _: actualiza_gpu(), names="value"); actualiza_gpu()
     cb_desc = W.Checkbox(value=True, description="Descargar al terminar", indent=False)
     cb_pueblos = W.Checkbox(value=False, description="Pueblos", indent=False)
     cb_picos = W.Checkbox(value=False, description="Picos", indent=False)
@@ -171,6 +193,7 @@ def mostrar(carpeta="salidas_geologia"):
         with out:
             clear_output(); prov, tipo, cal = dd_prov.value, tb_tipo.value, dd_cal.value; t0 = time.time()
             try:
+                actualiza_gpu(redetectar=True)                                  # vuelve a mirar la GPU por si cambió la sesión
                 if tipo in ("3d", "capacidad3d") and estado["blender"] is None:
                     print("Instalando Blender (una sola vez por sesión, ≈1 min)…"); estado["blender"] = instalar_blender()
                 nom_tipo = dict(plano="plano", capacidad="capacidad productiva", capacidad3d="capacidad productiva 3D").get(tipo, "3D"); print(f"Generando {prov} ({nom_tipo}, {cal})…")

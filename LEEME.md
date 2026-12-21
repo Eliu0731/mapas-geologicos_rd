@@ -95,5 +95,5 @@ Programáticamente: `generar_geologia(provincia, fondo="pizarra")` (o una tupla 
 ## GPU en Colab (9-dic-2026)
 - **Mapa 3D:** Blender Cycles usa la GPU (OptiX o CUDA) y, con OptiX, también limpia el ruido en la GPU.
 - **Mapa plano (capacidad productiva con relieve):** el sombreado del DEM se calcula en la GPU con CuPy (`gpu=True` en `generar_capacidad`, `--gpu` en terminal). CuPy se instala solo la primera vez si hay GPU. Si no hay GPU, no se puede instalar CuPy o algo falla, se calcula en CPU con el mismo resultado.
-- **Panel:** detecta la GPU al abrirse y lo dice debajo del selector («GPU detectada: Tesla T4» o cómo activarla). La casilla «Usar GPU si hay» vale para los dos modos.
+- **Panel:** detecta la GPU al abrirse (y otra vez al pulsar Generar). Con GPU sale un recuadro azul «GPU activa: Tesla T4», como en Mapas Atlas; sin GPU, un aviso naranja con cómo activarla. La casilla «Usar GPU si hay» vale para los dos modos.
 - Lo que no usa GPU: descargas, edificios, rasterio (reproyección del DEM) y el dibujo con matplotlib. Por eso en el mapa plano la mejora es pequeña; el 3D es donde la GPU marca la diferencia.

@@ -6,23 +6,51 @@ import numpy as np
 _cache = {}
 
 
+def _nvidia_smi():
+    """Ruta de nvidia-smi (en Colab puede no estar en el PATH del kernel), o None."""
+    import os, shutil
+    for c in (shutil.which("nvidia-smi"), "/usr/bin/nvidia-smi", "/opt/bin/nvidia-smi", "/usr/local/nvidia/bin/nvidia-smi", "/usr/lib/wsl/lib/nvidia-smi"):
+        if c and os.path.exists(c): return c
+    return None
+
+
 def _nvidia(args):
     try:
-        r = subprocess.run(["nvidia-smi"] + args, capture_output=True, text=True, timeout=20)
+        r = subprocess.run([_nvidia_smi() or "nvidia-smi"] + args, capture_output=True, text=True, timeout=20)
         return r.stdout.strip() if r.returncode == 0 else ""
     except Exception:
         return ""
 
 
-def nombre_gpu():
-    """Nombre de la GPU NVIDIA (p. ej. «Tesla T4») o None si no hay."""
-    if "nombre" not in _cache:
-        _cache["nombre"] = (_nvidia(["--query-gpu=name", "--format=csv,noheader"]).splitlines() or [None])[0] or None
+def _detectar():
+    """Busca la GPU de varias formas: nvidia-smi (nombre o -L), el controlador de NVIDIA y, si hace falta, torch."""
+    import os, glob
+    lin = _nvidia(["--query-gpu=name", "--format=csv,noheader"]).splitlines()
+    if lin and lin[0].strip(): return lin[0].strip()
+    lin = _nvidia(["-L"]).splitlines()                                    # «GPU 0: Tesla T4 (UUID: …)»
+    if lin and ":" in lin[0]: return lin[0].split(":", 1)[1].split("(UUID")[0].strip() or None
+    try:                                                                  # controlador cargado aunque nvidia-smi no responda
+        for f in glob.glob("/proc/driver/nvidia/gpus/*/information"):
+            for l in open(f):
+                if l.startswith("Model:"): return l.split(":", 1)[1].strip()
+    except Exception: pass
+    if os.path.exists("/dev/nvidia0"):                                    # torch solo si de verdad hay un dispositivo NVIDIA (importarlo tarda)
+        try:
+            import torch
+            if torch.cuda.is_available(): return torch.cuda.get_device_name(0)
+        except Exception: pass
+    return None
+
+
+def nombre_gpu(redetectar=False):
+    """Nombre de la GPU NVIDIA (p. ej. «Tesla T4») o None si no hay. Con redetectar=True vuelve a buscarla."""
+    if redetectar or "nombre" not in _cache:
+        _cache["nombre"] = _detectar()
     return _cache["nombre"]
 
 
-def hay_gpu():
-    return nombre_gpu() is not None
+def hay_gpu(redetectar=False):
+    return nombre_gpu(redetectar) is not None
 
 
 def _importar_cupy(instalar):
