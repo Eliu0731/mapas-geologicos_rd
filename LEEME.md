@@ -117,3 +117,8 @@ Programáticamente: `generar_geologia(provincia, fondo="pizarra")` (o una tupla 
 - Nueva casilla **Municipios** en las capas opcionales del panel: dibuja los límites municipales (línea discontinua) y el nombre de cada municipio, en todos los tipos de mapa (geología y capacidad productiva, plano y 3D). Su tamaño se ajusta con «Municipios (%)».
 - Datos: `municipios.gpkg` (límites oficiales del IGN, 158 municipios). Entra un municipio si al menos la mitad de su área queda en la provincia; con Santo Domingo sale también el Distrito Nacional. El pie añade «municipios: IGN».
 - Por código: `municipios=True` en `generar_plano`, `generar_capacidad`, `generar_geologia` y `generar_capacidad_3d`.
+
+## Si el SGN no responde (21-dic-2026)
+- El error **HTTP 522** viene del servidor del SGN (sgn.gob.do no contestó a tiempo), no del cuaderno. Ahora el panel reintenta la descarga hasta 4 veces con espera (10, 20 y 40 s), y lo hace **antes** de instalar Blender.
+- Si ya tienes el PDF (`MG_100_<provincia>.pdf`) en `datos_sgn/`, en `/content` o en tu Google Drive montado, se usa esa copia y no se descarga.
+- Si aun así falla, el panel muestra en palabras qué hacer (esperar y reintentar, usar «Mi capa geológica» o subir el PDF), sin el detalle técnico.

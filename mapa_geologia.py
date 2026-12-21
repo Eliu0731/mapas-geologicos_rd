@@ -116,7 +116,7 @@ def leer_geologia(provincia, carpeta_datos="datos_sgn", verbose=True, capa=None)
         try:
             g_extra = _geom_provincia(extra, unir=False)
             if verbose: print(f"  + {extra}:")
-            p_extra = sg.leer_plano(sg.descargar_plano(extra, carpeta_datos), g_extra, verbose=verbose)
+            p_extra = sg.leer_plano(sg.descargar_plano(extra, carpeta_datos, intentos=2), g_extra, verbose=verbose)
             plano = _combinar(plano, p_extra, g_extra, extra)
         except BaseException as e:
             if isinstance(e, KeyboardInterrupt): raise

@@ -27,16 +27,59 @@ def clave(s):
     return re.sub(r"[^a-z]", "", unicodedata.normalize("NFD", s.lower()).encode("ascii", "ignore").decode())
 
 
-def descargar_plano(provincia, carpeta="datos_sgn"):
-    """Descarga (una sola vez) el PDF geológico provincial del SGN y devuelve su ruta."""
+class SGNNoResponde(SystemExit):
+    """El servidor del SGN no entregó el PDF (caído, lento o sin red). El mensaje ya explica qué hacer."""
+
+
+def _es_pdf(ruta):
+    try: return os.path.getsize(ruta) > 1000 and open(ruta, "rb").read(4) == b"%PDF"
+    except Exception: return False
+
+
+def _buscar_copia(nombre, carpeta):
+    """Una copia ya descargada o subida del PDF: en `carpeta`, en la carpeta actual, en /content o en tu Google Drive montado."""
+    import glob
+    for pat in (os.path.join(carpeta, nombre), nombre, os.path.join("/content", nombre), os.path.join("/content/datos_sgn", nombre),
+                os.path.join("/content/drive/MyDrive", nombre), os.path.join("/content/drive/MyDrive/*", nombre), os.path.join("/content/drive/MyDrive/*/*", nombre)):
+        for r in sorted(glob.glob(pat)):
+            if _es_pdf(r): return r
+    return None
+
+
+def descargar_plano(provincia, carpeta="datos_sgn", intentos=4, esperas=(10, 20, 40), verbose=True):
+    """Devuelve la ruta del PDF geológico provincial del SGN: usa una copia guardada si existe (carpeta de datos, /content o Drive montado);
+    si no, lo descarga de sgn.gob.do reintentando varias veces con espera (el servidor a veces da error 5xx, p. ej. 522, por estar caído o lento)."""
+    import shutil, time
     k = clave(provincia)
     if k not in ARCHIVOS: raise SystemExit(f"No conozco la provincia «{provincia}». Usa uno de los nombres de provincias().")
-    os.makedirs(carpeta, exist_ok=True); ruta = os.path.join(carpeta, f"MG_100_{ARCHIVOS[k]}.pdf")
-    if os.path.exists(ruta) and open(ruta, "rb").read(4) == b"%PDF": return ruta
+    nombre = f"MG_100_{ARCHIVOS[k]}.pdf"
+    os.makedirs(carpeta, exist_ok=True); ruta = os.path.join(carpeta, nombre)
+    copia = _buscar_copia(nombre, carpeta)
+    if copia:
+        if os.path.abspath(copia) != os.path.abspath(ruta): shutil.copy(copia, ruta)
+        return ruta
     import httpx
-    r = httpx.get(URL.format(ARCHIVOS[k]), follow_redirects=True, timeout=180, headers={"User-Agent": "Mozilla/5.0"})
-    if r.status_code != 200 or r.content[:4] != b"%PDF": raise SystemExit(f"No pude descargar el plano de {provincia} del SGN (HTTP {r.status_code}). Sube el PDF a «{carpeta}/».")
-    open(ruta, "wb").write(r.content); return ruta
+    ultimo = "sin respuesta"
+    for i in range(intentos):
+        try:
+            r = httpx.get(URL.format(ARCHIVOS[k]), follow_redirects=True, timeout=90, headers={"User-Agent": "Mozilla/5.0"})
+            if r.status_code == 200 and r.content[:4] == b"%PDF":
+                open(ruta, "wb").write(r.content); return ruta
+            ultimo = f"error {r.status_code}"
+            if r.status_code == 404: break                                     # no existe: no tiene sentido reintentar
+        except Exception as e:
+            ultimo = type(e).__name__
+        if i < intentos - 1:
+            esp = esperas[min(i, len(esperas) - 1)]
+            if verbose: print(f"  El servidor del SGN no respondió ({ultimo}). Reintento {i + 2} de {intentos} en {esp} s…")
+            time.sleep(esp)
+    raise SGNNoResponde(
+        f"No pude descargar el plano geológico de {provincia} del SGN: su página (sgn.gob.do) no responde ahora ({ultimo}). "
+        f"No es un fallo del cuaderno, es su servidor, y suele volver en un rato.\n"
+        f"Qué puedes hacer:\n"
+        f"  1. Esperar unos minutos y pulsar «Generar mapa» otra vez.\n"
+        f"  2. Elegir «Geología → Mi capa geológica» en el panel, que no depende del SGN.\n"
+        f"  3. Si tienes el PDF {nombre}, subirlo a la carpeta «{carpeta}/» de Colab o dejarlo en tu Google Drive (montado): el panel lo encuentra solo.")
 
 
 # ------------------------------------------------------------------ georreferencia

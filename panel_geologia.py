@@ -253,7 +253,7 @@ def mostrar(carpeta="salidas_geologia"):
         except ImportError: print("(fuera de Colab: los archivos quedan en", os.path.abspath(carpeta), ")")
 
     def refrescar_hist():
-        arch = sorted(f for f in os.listdir(carpeta) if f.endswith((".png", ".jpg"))) if os.path.isdir(carpeta) else []
+        arch = sorted(f for f in os.listdir(carpeta) if f.endswith((".png", ".jpg")) and not f.startswith("_")) if os.path.isdir(carpeta) else []   # sin la vista previa interna
         hist.options = arch
 
     def generar(_):
@@ -262,13 +262,20 @@ def mostrar(carpeta="salidas_geologia"):
             clear_output(); prov, tipo, cal = dd_prov.value, tb_tipo.value, dd_cal.value; t0 = time.time()
             try:
                 actualiza_gpu(redetectar=True)                                  # vuelve a mirar la GPU por si cambió la sesión
-                if tipo in ("3d", "capacidad3d") and estado["blender"] is None:
-                    print("Instalando Blender (una sola vez por sesión, ≈1 min)…"); estado["blender"] = instalar_blender()
                 capa = None
                 if tipo in ("plano", "3d") and tb_fuente.value == "propia":
                     capa = ruta_capa()
                     if not capa or not os.path.exists(capa): raise SystemExit("Elegiste «Mi capa geológica» pero no encuentro la capa: escribe su ruta, súbela o monta Drive.")
                     print("Capa geológica propia:", capa)
+                if tipo in ("plano", "3d") and capa is None:                     # baja antes el plano del SGN: si su servidor falla, avisa sin esperar a Blender
+                    import sgn_geologia as sg_, mapa_geologia as mg_
+                    prog(0.02, "Descargando el plano del SGN…")
+                    _partes = mg_.partes_de(prov); sg_.descargar_plano(_partes[0], "datos_sgn")
+                    for _p in _partes[1:]:                                       # el plano del DN es un extra: si falla, se sigue sin él
+                        try: sg_.descargar_plano(_p, "datos_sgn", intentos=2)
+                        except SystemExit: print(f"  (no pude bajar el plano de {_p}; el mapa seguirá sin él)")
+                if tipo in ("3d", "capacidad3d") and estado["blender"] is None:
+                    print("Instalando Blender (una sola vez por sesión, ≈1 min)…"); estado["blender"] = instalar_blender()
                 nom_tipo = dict(plano="plano", capacidad="capacidad productiva", capacidad3d="capacidad productiva 3D").get(tipo, "3D"); print(f"Generando {prov} ({nom_tipo}, {cal})…")
                 arch = generar_una(prov, tipo, cal, valores(), progreso=prog, titulo=t_tit.value.strip() or None, subtitulo=t_sub.value, subtitulo2=("" if cb_sub2.value else (t_sub2.value or None)), blender=estado["blender"], gpu=bool(cb_gpu.value and estado["gpu"]), carpeta=carpeta,
                                     pueblos=(6 if cb_pueblos.value else 0), picos=(4 if cb_picos.value else 0), montanas=(3 if cb_montanas.value else 0), rios=cb_rios.value, construida=cb_construida.value, fondo=dd_fondo.value,
@@ -282,7 +289,10 @@ def mostrar(carpeta="salidas_geologia"):
             except BaseException as e:
                 if isinstance(e, KeyboardInterrupt): raise
                 barra.bar_style = "danger"; etq.value = "<span style='font:12px sans-serif;color:#b00'>Falló (ver detalle abajo)</span>"
-                print("Falló:", repr(e)[:300]); traceback.print_exc()
+                if isinstance(e, SystemExit):                                   # error previsto (servidor caído, archivo que falta…): solo el mensaje, sin traceback
+                    print("No se pudo generar el mapa.\n" + str(e.code if e.code is not None else e))
+                else:
+                    print("Falló:", repr(e)[:300]); traceback.print_exc()
         b_gen.disabled = False
     b_gen.on_click(generar)
 
