@@ -119,7 +119,8 @@ def _grafico(fig, rect, clases, huella, km2_prov, nota_fuente):
         sub = f"{_num(nn)} edif." + (f" · {_num(ocup, 2)} % de la clase" if ocup == ocup else "")
         ax.text(ph + xmax * 0.02, i + 0.2, f"{_num(ph, 1)} % · {_num(hh, 3 if hh < 0.1 else 2 if hh < 10 else 1 if hh < 100 else 0)} km²", va="center", fontsize=9.8, color="#111", fontweight="bold")
         ax.text(ph + xmax * 0.02, i + 0.5, sub, va="center", fontsize=8, color="#333")
-    ax.text(0, -0.2 / max(1, n) - 0.10, f"Total: {_num(huella['n'])} edificios · {_num(huella['km2'], 1)} km² de huella\n{nota_fuente}", transform=ax.transAxes, fontsize=9, color="#333", va="top", linespacing=1.3)
+    ax.annotate(f"Total: {_num(huella['n'])} edificios · {_num(huella['km2'], 1)} km² de huella\n{nota_fuente}", xy=(0, 0), xycoords="axes fraction",   # justo bajo los números del eje
+                xytext=(0, -26), textcoords="offset points", fontsize=9, color="#333", va="top", ha="left", linespacing=1.3, annotation_clip=False)
     return ax
 
 
@@ -225,9 +226,7 @@ def generar_capacidad(provincia, salida=None, carpeta_datos="datos_sgn", dpi=200
     pie_txt = pie if pie is not None else f"{autor} | Datos: {FUENTE_CAP}" + ("; edificios: Overture Maps/OpenStreetMap" if (grafico or construida) else "") + "; límites provinciales del IGN."
     extra_f = [s_ for cond, s_ in ((pueblos or picos or montanas, "poblados/cimas: GeoNames"), (rios, "ríos: OpenStreetMap"), (relieve, "relieve: " + ("DEM propio" if dem else "SRTM / Terrarium")), (municipios, "municipios: IGN")) if cond]
     if extra_f: pie_txt = pie_txt.rstrip() + ("" if pie_txt.rstrip()[-1:] in ".!" else ".") + " Además: " + ", ".join(extra_f) + "."
-    pie_lin = textwrap.wrap(pie_txt, 140) or [""]
-    for k_, l_ in enumerate(pie_lin[:3]):
-        fig.text(0.5, (0.35 + 0.22 * (len(pie_lin[:3]) - 1) / 2 - 0.22 * k_) / FH, l_, ha="center", va="center", fontsize=8.8, color="#222")
+    cg.colocar_pie(fig, textwrap.wrap(pie_txt, 140)[:3])                         # el pie va abajo sin montarse con el gráfico ni la escala
     fig.savefig(salida, dpi=dpi, facecolor=fondo); plt.close(fig)
     if exportar_datos: exportar(clases, huella, salida)
     print("listo:", salida); return salida

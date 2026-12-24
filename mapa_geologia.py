@@ -243,9 +243,7 @@ def generar_plano(provincia, salida=None, carpeta_datos="datos_sgn", dpi=200, gp
     pie_txt = pie if pie is not None else f"{autor} | Datos: {plano.get('fuente', FUENTE)}; límites provinciales del IGN. Los límites internos pueden ser aproximados (escala del mapa original)."
     extra_f = [s for cond, s in ((pueblos or picos or montanas, "poblados/cimas: GeoNames"), (rios, "ríos: OpenStreetMap"), (construida, "edificios: Overture Maps/OSM"), (municipios, "municipios: IGN")) if cond]
     if extra_f: pie_txt += " Además: " + ", ".join(extra_f) + "."
-    pie_lin = textwrap.wrap(pie_txt, 140) or [""]                                    # varias líneas si es largo
-    for k_, l_ in enumerate(pie_lin[:3]):
-        fig.text(0.5, (0.35 + 0.22 * (len(pie_lin[:3]) - 1) / 2 - 0.22 * k_) / FH, l_, ha="center", va="center", fontsize=8.8, color="#222")
+    cg.colocar_pie(fig, textwrap.wrap(pie_txt, 140)[:3])                         # varias líneas si es largo; nunca encima de la leyenda o la escala
     fig.savefig(salida, dpi=dpi, facecolor=fondo); plt.close(fig)
     if gpkg: exportar_gpkg(plano, geom, os.path.splitext(salida)[0] + ".gpkg")
     print("listo:", salida); return salida

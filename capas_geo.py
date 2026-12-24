@@ -241,6 +241,43 @@ def dibujar_base(a, geom, carpeta_datos, etiqueta, construida_on=False, rios_on=
             print("  (ríos: no se pudieron dibujar:", repr(e)[:90], ")")
 
 
+# ------------------------------------------------------------------ pie de página sin superposiciones
+def colocar_pie(fig, lineas, fontsize=8.8, color="#222", paso_in=0.22, abajo_in=0.24, margen_in=0.16):
+    """Escribe las líneas del pie (créditos) abajo del todo. Si algún texto del mapa (escala, gráfico, notas…) baja hasta donde
+    va el pie, agranda la figura por abajo y sube todo lo demás, para que nada se monte. Devuelve el alto final en pulgadas."""
+    import matplotlib.text as mtext
+    lineas = [l for l in lineas if l] or [""]
+    FW, FH = fig.get_size_inches(); r = fig.canvas.get_renderer(); dpi = fig.dpi
+    alto_pie = abajo_in + paso_in * (len(lineas) - 1) + 0.5 * fontsize / 72 + margen_in     # hasta dónde sube el pie (pulgadas desde abajo)
+    ymin = FH
+    for t in fig.findobj(mtext.Text):
+        if not t.get_visible() or not str(t.get_text()).strip(): continue
+        try: bb = t.get_window_extent(r)
+        except Exception: continue
+        if t.get_clip_on() and t.get_clip_box() is not None:                                # un texto recortado por su mapa cuenta solo lo que se ve
+            from matplotlib.transforms import Bbox
+            cb = t.get_clip_box()
+            if bb.x1 < cb.x0 or bb.x0 > cb.x1 or bb.y1 < cb.y0 or bb.y0 > cb.y1: continue
+            bb = Bbox.intersection(bb, cb) or bb
+        if bb.width > 0 and bb.height > 0: ymin = min(ymin, bb.y0 / dpi)
+    for ax in fig.axes:                                                                     # ejes visibles (p. ej. el gráfico de barras)
+        if ax.axison:
+            try: ymin = min(ymin, ax.get_tightbbox(r).y0 / dpi)
+            except Exception: pass
+    falta = alto_pie - ymin
+    if falta > 0:                                                                           # agranda por abajo y sube el resto
+        nuevo = FH + falta; k = FH / nuevo; d = falta / nuevo
+        for ax in fig.axes:
+            pos = ax.get_position(); ax.set_position([pos.x0, pos.y0 * k + d, pos.width, pos.height * k])
+        for t in list(fig.texts):
+            x, y = t.get_position(); t.set_position((x, y * k + d))
+        fig.set_size_inches(FW, nuevo); FH = nuevo
+    n = len(lineas)
+    for i, l in enumerate(lineas):
+        fig.text(0.5, (abajo_in + paso_in * (n - 1 - i)) / FH, l, ha="center", va="center", fontsize=fontsize, color=color)
+    return FH
+
+
 # ------------------------------------------------------------------ municipios (límites oficiales del IGN, municipios.gpkg)
 ARCHIVO_MUNICIPIOS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "municipios.gpkg")
 _MINUSC = {"de", "del", "la", "las", "los", "el", "y"}
